@@ -105,7 +105,7 @@ export function comAlfa(cor: string, fator: number): string {
 }
 
 /** Suaviza um laço da grade: tremido nos vértices livres e Chaikin; vértices fixos (paredes) ficam vivos. */
-function suavizar(laco: Laco, c: Pick<Cena, "sorte" | "t">, opc: { fixos?: Set<string>; paredes?: Set<string>; amp: number; iter: number; canal: number }): PtContorno[] {
+function suavizar(laco: Laco, c: Pick<Cena, "sorte" | "t">, opc: { fixos?: Set<string>; paredes?: Set<string>; amp: number; iter: number; canal: number; medias?: number }): PtContorno[] {
   const { t, sorte } = c;
   const pts: PtContorno[] = laco.pts.map((p, i) => {
     const fixo = opc.fixos?.has(`${p.x},${p.y}`) ?? false;
@@ -113,7 +113,24 @@ function suavizar(laco: Laco, c: Pick<Cena, "sorte" | "t">, opc: { fixos?: Set<s
     const dy = fixo ? 0 : sorte.tremido(p.x, p.y, opc.canal + 1) * opc.amp;
     return { x: (p.x + dx) * t, y: (p.y + dy) * t, fixo, parede: opc.paredes?.has(laco.bordas[i]!) ?? false };
   });
-  return chaikinFechado(pts, opc.iter);
+  return chaikinFechado(mediasFechado(pts, opc.medias ?? 0), opc.iter);
+}
+
+/** Passadas de ponto médio (cantos livres trocados pelos meios das arestas): escadinha de casas vira reta diagonal. */
+function mediasFechado(pts: PtContorno[], passadas: number): PtContorno[] {
+  let atual = pts;
+  for (let k = 0; k < passadas; k++) {
+    const novo: PtContorno[] = [];
+    const n = atual.length;
+    for (let i = 0; i < n; i++) {
+      const a = atual[i]!;
+      const b = atual[(i + 1) % n]!;
+      if (a.fixo) novo.push(a);
+      novo.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, fixo: false, parede: a.parede });
+    }
+    atual = novo;
+  }
+  return atual;
 }
 
 function caminhoLacos(ctx: CanvasRenderingContext2D, lacosPx: readonly Pt[][]): void {
@@ -576,14 +593,39 @@ function mata(c: Cena, dist: number[]): void {
   }
   type Copa = { x: number; y: number; r: number; v: number; ordem: number; rnd: () => number };
   const copas: Copa[] = [];
+  // trilhas ("=") ficam à vista: a copa vizinha encolhe até no máximo roçar a trilha
+  const trilha: { x: number; y: number }[] = [];
+  for (let y = 0; y < mapa.altura; y++) for (let x = 0; x < mapa.largura; x++) if (letra(mapa, x, y) === "=") trilha.push({ x, y });
+  const porTrilha = new Map<string, { x: number; y: number }[]>();
+  for (const p of trilha) {
+    const k = `${Math.floor(p.x / 4)},${Math.floor(p.y / 4)}`;
+    const l = porTrilha.get(k) ?? [];
+    l.push(p);
+    porTrilha.set(k, l);
+  }
+  const folgaTrilha = (cx: number, cy: number): number => {
+    let melhor = Infinity;
+    const bx = Math.floor(cx / 4), by = Math.floor(cy / 4);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      for (const p of porTrilha.get(`${bx + dx},${by + dy}`) ?? []) {
+        const ex = Math.max(p.x - cx, 0, cx - (p.x + 1));
+        const ey = Math.max(p.y - cy, 0, cy - (p.y + 1));
+        melhor = Math.min(melhor, Math.hypot(ex, ey));
+      }
+    }
+    return melhor;
+  };
   for (let y = 0; y < mapa.altura; y++) for (let x = 0; x < mapa.largura; x++) {
     const d = dist[y * mapa.largura + x]!;
     if (d < 1) continue;
     const rnd = sorte.em("mata", x, y);
     // densidade: 1 copa grande por casa, menos no miolo (as grandes cobrem)
     if (d > 2 && rnd() < 0.55) continue;
-    const r = t * (d === 1 ? 0.75 + rnd() * 0.4 : d === 2 ? 0.85 + rnd() * 0.5 : 1.1 + rnd() * 0.7);
-    copas.push({ x: (x + 0.5 + (rnd() - 0.5) * 0.6) * t, y: (y + 0.5 + (rnd() - 0.5) * 0.6) * t, r, v: rnd(), ordem: rnd(), rnd });
+    let r = t * (d === 1 ? 0.75 + rnd() * 0.4 : d === 2 ? 0.85 + rnd() * 0.5 : 1.1 + rnd() * 0.7);
+    const cx = x + 0.5 + (rnd() - 0.5) * 0.6;
+    const cy = y + 0.5 + (rnd() - 0.5) * 0.6;
+    if (trilha.length) r = Math.min(r, Math.max(t * 0.42, (folgaTrilha(cx, cy) + 0.12) * t));
+    copas.push({ x: cx * t, y: cy * t, r, v: rnd(), ordem: rnd(), rnd });
   }
   copas.sort((a, b) => a.ordem - b.ordem);
   for (const k of copas) {
@@ -606,13 +648,29 @@ function contorno(c: Cena): void {
   ctx.save();
   ctx.translate(t * 0.04, t * 0.05);
   tracar();
+  const esp = c.fora === "mar" ? e.espParede * 1.15 : e.espContorno;
   ctx.strokeStyle = e.sombra;
-  ctx.lineWidth = e.espContorno * t * 1.8;
+  ctx.lineWidth = esp * t * 1.8;
   ctx.stroke();
   ctx.restore();
+  if (c.fora === "mar") {
+    // amurada: segundo traço fino por dentro do casco
+    ctx.save();
+    caminhoLacos(ctx, c.chao);
+    ctx.clip("evenodd");
+    tracar();
+    ctx.strokeStyle = e.tinta;
+    ctx.lineWidth = esp * t * 3.4;
+    ctx.stroke();
+    tracar();
+    ctx.strokeStyle = e.preenchimento;
+    ctx.lineWidth = esp * t * 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
   tracar();
   ctx.strokeStyle = e.tinta;
-  ctx.lineWidth = e.espContorno * t;
+  ctx.lineWidth = esp * t;
   ctx.stroke();
   ctx.restore();
 }
@@ -687,19 +745,32 @@ function portas(c: Cena, lista: readonly Porta[], mostrarSecretas: boolean): voi
     ctx.strokeStyle = e.tinta;
     ctx.lineWidth = e.espObjeto * t;
     if (p.tipo === "arco") {
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.rect(s * t * 0.5 - t * 0.1, -t * 0.13, t * 0.2, t * 0.26);
-        ctx.fillStyle = e.tinta;
-        ctx.fill();
-      }
+      // dois pilares fortes e o vão do arco marcado dos dois lados da parede
+      const lw = Math.max(1, e.espDetalhe * t * 1.4);
+      ctx.beginPath();
+      ctx.moveTo(-t * 0.4, -t * 0.12);
+      ctx.lineTo(t * 0.4, -t * 0.12);
+      ctx.moveTo(-t * 0.4, t * 0.12);
+      ctx.lineTo(t * 0.4, t * 0.12);
+      ctx.lineWidth = lw;
+      ctx.stroke();
       ctx.beginPath();
       ctx.moveTo(-t * 0.4, 0);
-      ctx.lineTo(t * 0.4, 0);
-      ctx.setLineDash([t * 0.06, t * 0.08]);
-      ctx.lineWidth = e.espDetalhe * t;
+      ctx.quadraticCurveTo(0, -t * 0.09, t * 0.4, 0);
+      ctx.setLineDash([Math.max(1.5, t * 0.07), Math.max(1.5, t * 0.07)]);
+      ctx.lineWidth = Math.max(0.8, e.espDetalhe * t);
       ctx.stroke();
       ctx.setLineDash([]);
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.rect(s * t * 0.5 - t * 0.13, -t * 0.19, t * 0.26, t * 0.38);
+        ctx.fillStyle = e.tinta;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.rect(s * t * 0.5 - t * 0.06, -t * 0.08, t * 0.12, t * 0.16);
+        ctx.fillStyle = e.preenchimentoEscuro;
+        ctx.fill();
+      }
     } else if (p.tipo === "portao") {
       ctx.beginPath();
       ctx.rect(-t * 0.46, -t * 0.12, t * 0.92, t * 0.24);
@@ -758,6 +829,16 @@ function veu(c: Cena, ids: Set<string>): void {
   ctx.restore();
 }
 
+/** Distância (casas) do ponto até a borda andável mais próxima na vertical: meia boca do navio no mastro. */
+function alcanceTransversal(mapa: Mapa, pos: { x: number; y: number }): number {
+  const x = Math.floor(pos.x);
+  let cima = Math.floor(pos.y);
+  while (andavel(mapa, x, cima - 1)) cima--;
+  let baixo = Math.floor(pos.y);
+  while (andavel(mapa, x, baixo + 1)) baixo++;
+  return Math.max(1, Math.min(pos.y - cima, baixo + 1 - pos.y));
+}
+
 /** Desenha o mapa v2 a traço (tinta sobre papel). Determinístico: tudo deriva de `mapa.semente`. */
 export function desenharMapa(ctx: CanvasRenderingContext2D, mapa: Mapa, opcoes: OpcoesTraco): void {
   const t = opcoes.tamanhoCasa;
@@ -777,7 +858,11 @@ export function desenharMapa(ctx: CanvasRenderingContext2D, mapa: Mapa, opcoes: 
   for (let y = 0; y < mapa.altura; y++) { semTraco.add(`o0,${y}`); semTraco.add(`o${mapa.largura},${y}`); }
   for (let x = 0; x <= mapa.largura; x++) { fixos.add(`${x},0`); fixos.add(`${x},${mapa.altura}`); }
   for (let y = 0; y <= mapa.altura; y++) { fixos.add(`0,${y}`); fixos.add(`${mapa.largura},${y}`); }
-  const suave = fora === "mata" ? { amp: 0.3, iter: 4 } : fora === "rocha" ? { amp: 0.16, iter: 3 } : { amp: 0.06, iter: 2 };
+  const suave =
+    fora === "mata" ? { amp: 0.3, iter: 4 }
+    : fora === "rocha" ? { amp: 0.16, iter: 3 }
+    : fora === "mar" ? { amp: 0, iter: 3, medias: 5 } // casco: curva lisa de madeira, sem tremido
+    : { amp: 0.06, iter: 2 };
   const base = { ctx, mapa, t, e, sorte, fora, bordasParede, chao: [] as PtContorno[][], macico: encostaNoMacico(mapa) };
   const chao = lacosContorno(mapa).map((l) => suavizar(l, base, { ...suave, fixos, paredes: semTraco, canal: 11 }));
   const c: Cena = { ...base, chao };
@@ -812,7 +897,7 @@ export function desenharMapa(ctx: CanvasRenderingContext2D, mapa: Mapa, opcoes: 
   else contorno(c);
 
   const objs = [...mapa.objetos].sort((a, b) => camadaDoObjeto(a.tipo) - camadaDoObjeto(b.tipo) || a.pos.y - b.pos.y || a.pos.x - b.pos.x);
-  for (const o of objs) desenharObjeto(ctx, o, t, e, sorte);
+  for (const o of objs) desenharObjeto(ctx, o, t, e, sorte, o.tipo === "mastro" ? { alcance: alcanceTransversal(mapa, o.pos) * t } : {});
 
   const secretas = mapa.portas.filter((p) => p.tipo === "secreta").map((p) => p.borda);
   const muros = [...mapa.paredes.filter((b) => !chavesPorta.has(chaveBorda(b))), ...secretas];
