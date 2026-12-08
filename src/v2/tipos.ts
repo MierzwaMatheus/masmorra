@@ -108,3 +108,17 @@ export type OpcoesMapa = {
   tema?: string;
   secretas?: number;
 };
+
+/**
+ * Ajustes pontuais (pacote: `ajustarMapa(mapa, acao): ResultadoAjusteV2` em `src/v2/ajustes.ts`).
+ * Puro, não muta a entrada; revalida com `validarMapa` e, se quebrar, devolve `erro` e o mapa original.
+ */
+export type AcaoAjuste =
+  | { acao: "renomear_area"; area: string; nome: string }
+  | { acao: "adicionar_objeto"; tipo: string; area: string; pos?: Pos; tamanho?: { w: number; h: number }; rotacao?: number; cobertura?: Cobertura }
+  | { acao: "remover_objeto"; objeto: string }
+  | { acao: "mudar_terreno"; pos: Pos; terreno: Terreno }
+  | { acao: "colocar_porta"; borda: Borda; tipo: Porta["tipo"] }
+  | { acao: "remover_porta"; porta: string };
+
+export type ResultadoAjusteV2 = { mapa: Mapa; erro?: string };
