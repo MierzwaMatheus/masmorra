@@ -5,12 +5,13 @@ const TAMANHO_CASA = 28;
 const ESTILOS = { caderno: ESTILO_CADERNO, noturno: ESTILO_NOTURNO };
 const $ = (id) => document.getElementById(id);
 
-// a página aceita ?estilo=noturno&fixtura=casa para abrir direto numa combinação
+// a página aceita ?estilo=noturno&fixtura=casa&secretas=1&veu=1 para abrir direto numa combinação
 const busca = new URLSearchParams(location.search);
 for (const nome of Object.keys(FIXTURAS)) $("fixtura").append(new Option(nome, nome));
 if (busca.get("estilo")) $("estilo").value = busca.get("estilo");
 if (busca.get("fixtura")) $("fixtura").value = busca.get("fixtura");
 if (busca.get("secretas")) $("secretas").checked = true;
+if (busca.get("veu")) $("veu").checked = true;
 
 const mapas = Object.fromEntries(Object.entries(FIXTURAS).map(([nome, f]) => [nome, f()]));
 
