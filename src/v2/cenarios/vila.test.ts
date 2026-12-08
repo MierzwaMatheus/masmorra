@@ -36,6 +36,37 @@ describe("gerarVila", () => {
     expect(m.areas.filter(a => a.tipo === "construcao").length).toBe(12);
   });
 
+  it("tem casas de formas variadas (algumas em L), hortas e cercas", () => {
+    let emL = 0, hortas = 0, cercas = 0;
+    const tamanhos = new Set<string>();
+    for (let i = 0; i < 10; i++) {
+      const m = gerarVila({ cenario: "vila", semente: `forma-${i}`, tamanho: "medio" });
+      for (const a of m.areas.filter(x => x.tipo === "construcao")) {
+        const xs = a.casas.map(p => p.x), ys = a.casas.map(p => p.y);
+        const w = Math.max(...xs) - Math.min(...xs) + 1, h = Math.max(...ys) - Math.min(...ys) + 1;
+        if (a.casas.length < w * h) emL++;
+        tamanhos.add(`${Math.min(w, h)}x${Math.max(w, h)}`);
+      }
+      hortas += m.objetos.filter(o => o.tipo === "plantacao").length;
+      cercas += m.objetos.filter(o => o.tipo === "cerca").length;
+    }
+    expect(emL).toBeGreaterThan(5);
+    expect(tamanhos.size).toBeGreaterThan(10);
+    expect(hortas).toBeGreaterThan(10);
+    expect(cercas).toBeGreaterThan(10);
+  });
+
+  it("as casas ficam perto das ruas (agrupadas, não espalhadas no vazio)", () => {
+    const m = gerarVila({ cenario: "vila", semente: "perto", tamanho: "medio" });
+    for (const a of m.areas.filter(x => x.tipo === "construcao")) {
+      const perto = a.casas.some(p => {
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (m.terreno[p.y + dy]?.[p.x + dx] === "=") return true;
+        return false;
+      });
+      expect(perto, a.nome).toBe(true);
+    }
+  });
+
   it("cerca, quando existe, tem 2+ portões", () => {
     let cercadas = 0;
     for (let i = 0; i < 20; i++) {
@@ -60,6 +91,6 @@ describe("gerarVila", () => {
       { cenario: "vila" as const, semente: "codice" },
       { cenario: "vila" as const, semente: "antares", tamanho: "grande" as const, quantidade: 18 },
     ].map(op => hashTexto(JSON.stringify(gerarVila(op))));
-    expect(hashes).toEqual(["1a60dc07", "8c33843f", "f5cfbfa3"]);
+    expect(hashes).toEqual(["9fde9dfd", "cf7fb8e6", "a3ebb594"]);
   });
 });

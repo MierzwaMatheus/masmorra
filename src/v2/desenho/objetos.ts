@@ -17,6 +17,10 @@ export type Pincel = {
   sx: number;
   sy: number;
   tipo: string;
+  /** Reforço do traço (1 = normal): objetos pequenos em escala pequena ganham traço mais grosso. */
+  ref?: number;
+  /** Alcance em px até a borda do convés (mastro: comprimento da verga). */
+  alcance?: number;
 };
 
 type Desenhista = (p: Pincel, w: number, h: number) => void;
@@ -47,7 +51,8 @@ function linha(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number
 
 function tinta(p: Pincel, larg = p.e.espObjeto): void {
   p.ctx.strokeStyle = p.e.tinta;
-  p.ctx.lineWidth = Math.max(0.6, larg * p.t);
+  const r = p.ref ?? 1;
+  p.ctx.lineWidth = Math.max(0.6 * r, larg * p.t * r);
   p.ctx.lineJoin = "round";
   p.ctx.lineCap = "round";
 }
@@ -666,7 +671,7 @@ function osso(p: Pincel, x: number, y: number, len: number, ang: number): void {
   const { ctx } = p;
   const dx = (Math.cos(ang) * len) / 2;
   const dy = (Math.sin(ang) * len) / 2;
-  const r = len * 0.12;
+  const r = Math.max(len * 0.12, 1.1 * (p.ref ?? 1));
   ctx.beginPath();
   linha(ctx, x - dx, y - dy, x + dx, y + dy);
   tinta(p, r * 1.2 / p.t);
@@ -696,7 +701,7 @@ const ossos: Desenhista = (p, w, h) => {
   const { ctx } = p;
   const n = 2 + Math.floor(p.v * 3);
   for (let i = 0; i < n; i++) {
-    osso(p, (p.rnd() - 0.5) * w * 0.5, (p.rnd() - 0.5) * h * 0.5, Math.min(w, h) * (0.35 + p.rnd() * 0.2), p.rnd() * Math.PI);
+    osso(p, (p.rnd() - 0.5) * w * 0.5, (p.rnd() - 0.5) * h * 0.5, Math.min(w, h) * (0.42 + p.rnd() * 0.2), p.rnd() * Math.PI);
   }
   // caveira
   const cx = (p.rnd() - 0.5) * w * 0.3;
@@ -840,18 +845,55 @@ const carroca: Desenhista = (p, w, h) => {
 
 // ——— navio ———————————————————————————————————————————————————————————————
 
+/** Mastro visto de cima: verga atravessada no convés com a vela insinuada para a proa, e o mastro grosso no meio. */
 const mastro: Desenhista = (p, w, h) => {
-  const { ctx } = p;
-  const r = Math.min(w, h) / 2 * 0.55;
-  sombra(p, () => circ(ctx, 0, 0, r), 0.6);
+  const { ctx, t } = p;
+  const r = Math.max(t * 0.5, 5);
+  const L = Math.max(r * 2, (p.alcance ?? t * 2.6) - t * 0.35);
+  const larg = Math.max(t * 0.2, 3.5);
+  // vela enfunada (para +x, a proa), meio transparente para não esconder o convés
+  const bojo = Math.min(L * 0.5, t * 2);
+  const vela = () => {
+    ctx.moveTo(0, -L * 0.94);
+    ctx.quadraticCurveTo(bojo * 1.25, 0, 0, L * 0.94);
+    ctx.quadraticCurveTo(bojo * 0.45, 0, 0, -L * 0.94);
+  };
+  sombra(p, vela, 1.4);
+  ctx.save();
+  ctx.globalAlpha = 0.6;
+  ctx.beginPath();
+  vela();
+  ctx.fillStyle = p.e.preenchimentoEscuro;
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  vela();
+  riscar(p, p.e.espDetalhe * 1.2);
+  // costuras da vela
+  ctx.beginPath();
+  for (const f of [-0.5, 0, 0.5]) {
+    ctx.moveTo(0, f * L * 0.94);
+    ctx.lineTo(bojo * (0.85 - Math.abs(f) * 0.5), f * L * 0.9);
+  }
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  riscar(p, p.e.espDetalhe * 0.7);
+  ctx.restore();
+  // verga
+  sombra(p, () => retArred(ctx, -larg / 2, -L, larg, L * 2, larg / 2), 0.8);
+  ctx.beginPath();
+  retArred(ctx, -larg / 2, -L, larg, L * 2, larg / 2);
+  encher(p, p.e.preenchimentoEscuro, p.e.espDetalhe * 1.3);
+  // mastro
+  sombra(p, () => circ(ctx, 0, 0, r), 0.9);
   ctx.beginPath();
   circ(ctx, 0, 0, r);
-  encher(p, p.e.preenchimento, p.e.espObjeto * 1.2);
+  encher(p, p.e.preenchimento, p.e.espObjeto * 1.9);
   ctx.beginPath();
   circ(ctx, 0, 0, r * 0.55);
-  riscar(p);
+  riscar(p, p.e.espDetalhe * 1.3);
   ctx.beginPath();
-  circ(ctx, 0, 0, r * 0.2);
+  circ(ctx, 0, 0, Math.max(r * 0.22, 1.2));
   ctx.fillStyle = p.e.tinta;
   ctx.fill();
 };
@@ -995,13 +1037,81 @@ const tapete: Desenhista = (p, w, h) => {
 
 const vela: Desenhista = (p) => {
   const { ctx } = p;
+  // tamanho mínimo em px para não sumir em escala 18–22
+  const r = Math.max(p.t * 0.1, 2.6);
   ctx.beginPath();
-  circ(ctx, 0, 0, p.t * 0.09);
-  encher(p, p.e.chao, p.e.espDetalhe * 1.2);
+  circ(ctx, 0, 0, r * 1.9);
+  ctx.save();
+  ctx.globalAlpha = 0.45;
+  ctx.setLineDash([Math.max(1, r * 0.5), Math.max(1, r * 0.5)]);
+  riscar(p, p.e.espDetalhe * 0.8);
+  ctx.restore();
   ctx.beginPath();
-  circ(ctx, 0, 0, p.t * 0.03);
+  circ(ctx, 0, 0, r);
+  encher(p, p.e.chao, p.e.espDetalhe * 1.5);
+  ctx.beginPath();
+  circ(ctx, 0, 0, Math.max(r * 0.38, 1.1));
   ctx.fillStyle = p.e.tinta;
   ctx.fill();
+};
+
+/** Horta: canteiro de terra com sulcos ao longo do lado maior e brotos em fila. */
+const plantacao: Desenhista = (p, w, h) => {
+  const { ctx, t } = p;
+  const m = t * 0.12;
+  ctx.beginPath();
+  retArred(ctx, -w / 2 + m, -h / 2 + m, w - 2 * m, h - 2 * m, t * 0.08);
+  ctx.fillStyle = p.e.terra;
+  ctx.fill();
+  const deitado = w >= h;
+  const comp = (deitado ? w : h) - 2 * m - t * 0.2;
+  const larg = (deitado ? h : w) - 2 * m;
+  const n = Math.max(2, Math.round(larg / (t * 0.5)));
+  ctx.save();
+  if (!deitado) ctx.rotate(Math.PI / 2);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const y = -larg / 2 + ((i + 0.5) * larg) / n;
+    linha(ctx, -comp / 2, y + t * 0.1, comp / 2, y + t * 0.1);
+  }
+  riscar(p, p.e.espDetalhe * 0.9);
+  // brotos: tracinhos em V ao longo de cada sulco
+  ctx.beginPath();
+  const passo = Math.max(t * 0.32, 5);
+  for (let i = 0; i < n; i++) {
+    const y = -larg / 2 + ((i + 0.5) * larg) / n;
+    for (let x = -comp / 2 + passo / 2; x < comp / 2; x += passo) {
+      const jx = x + (p.rnd() - 0.5) * passo * 0.3;
+      const s = t * (0.07 + p.rnd() * 0.04);
+      ctx.moveTo(jx - s, y - s);
+      ctx.lineTo(jx, y + s * 0.3);
+      ctx.lineTo(jx + s, y - s);
+    }
+  }
+  riscar(p, p.e.espDetalhe * 1.1);
+  ctx.restore();
+};
+
+/** Cerca de madeira: travessa comprida com mourões a cada casa (largura = comprimento). */
+const cerca: Desenhista = (p, w) => {
+  const { ctx, t } = p;
+  ctx.beginPath();
+  linha(ctx, -w / 2, 0, w / 2, 0);
+  riscar(p, p.e.espDetalhe * 1.6);
+  ctx.beginPath();
+  linha(ctx, -w / 2, t * 0.06, w / 2, t * 0.06);
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  riscar(p, p.e.espDetalhe);
+  ctx.restore();
+  const n = Math.max(1, Math.round(w / t));
+  const r = Math.max(t * 0.08, 1.6);
+  for (let i = 0; i <= n; i++) {
+    const x = -w / 2 + (i * w) / n;
+    ctx.beginPath();
+    ctx.rect(x - r, -r, 2 * r, 2 * r);
+    encher(p, p.e.preenchimentoEscuro, p.e.espDetalhe * 1.2);
+  }
 };
 
 const desconhecido: Desenhista = (p, w, h) => {
@@ -1021,11 +1131,16 @@ const desconhecido: Desenhista = (p, w, h) => {
 export const DESENHISTAS: Readonly<Record<string, Desenhista>> = {
   arvore, arbusto, tronco, toco, pedra, rocha, fogueira, barraca, mesa, cadeira, cama, bau, barril, caixote,
   estante, lareira, altar, sarcofago, ossos, pilar, estatua, poco, fonte, carroca, mastro, leme, canhao, escada,
-  alcapao, corda, entulho, tapete, vela,
+  alcapao, corda, entulho, tapete, vela, plantacao, cerca,
 };
 
 /** Ordem de desenho: chão primeiro (tapete, alçapão), copas por último. */
-const CAMADA: Readonly<Record<string, number>> = { tapete: 0, alcapao: 0, escada: 0, ossos: 1, entulho: 1, arvore: 5 };
+const CAMADA: Readonly<Record<string, number>> = { tapete: 0, alcapao: 0, escada: 0, plantacao: 0, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
+
+/** Objetos pequenos: em escala pequena ganham tamanho mínimo (px) e traço reforçado para continuar legíveis. */
+const MINIMO_PX: Readonly<Record<string, number>> = { fogueira: 20, ossos: 18, barril: 13, cogumelos: 12, pedra: 10, caixote: 13, corda: 12 };
+/** Escala (px por casa) a partir da qual nada é reforçado. */
+const ESCALA_CONFORTO = 26;
 export const camadaDoObjeto = (tipo: string): number => CAMADA[tipo] ?? 2;
 
 /** Desenha um objeto do mapa (desconhecido vira círculo com a inicial). */
@@ -1035,10 +1150,21 @@ export function desenharObjeto(
   t: number,
   e: EstiloTraco,
   sorte: Sorte,
+  extra: { alcance?: number } = {},
 ): void {
   const ang = ((o.rotacao || 0) * Math.PI) / 180;
-  const w = Math.max(0.1, o.tamanho?.w ?? 1) * t;
-  const h = Math.max(0.1, o.tamanho?.h ?? 1) * t;
+  let w = Math.max(0.1, o.tamanho?.w ?? 1) * t;
+  let h = Math.max(0.1, o.tamanho?.h ?? 1) * t;
+  const minimo = MINIMO_PX[o.tipo];
+  let ref = 1;
+  if (minimo !== undefined || o.tipo === "vela") {
+    ref = Math.min(1.7, Math.max(1, ESCALA_CONFORTO / t));
+    if (minimo !== undefined && Math.min(w, h) < minimo) {
+      const k = minimo / Math.min(w, h);
+      w *= k;
+      h *= k;
+    }
+  }
   const so = t * 0.09;
   // sombra para baixo-direita da tela, convertida para o referencial girado
   const sx = Math.cos(-ang) * so - Math.sin(-ang) * so * 1.2;
@@ -1047,6 +1173,8 @@ export function desenharObjeto(
     ctx, t, e, sorte, sx, sy, tipo: o.tipo,
     v: Number.isFinite(o.variacao) ? o.variacao : 0.5,
     rnd: sorte.em(`obj:${o.id}`, Math.round(o.pos.x * 8), Math.round(o.pos.y * 8)),
+    ref,
+    ...(extra.alcance !== undefined ? { alcance: extra.alcance } : {}),
   };
   ctx.save();
   ctx.translate(o.pos.x * t, o.pos.y * t);

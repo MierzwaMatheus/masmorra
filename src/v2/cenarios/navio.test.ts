@@ -31,6 +31,18 @@ describe("gerarNavio", () => {
     expect(m.objetos.filter(o => o.tipo === "canhao").length).toBeGreaterThanOrEqual(4);
   });
 
+  it("o casco contra o mar não tem parede (o contorno vem do terreno) e é simétrico", () => {
+    for (const tamanho of TAMANHOS) {
+      const m = gerarNavio({ cenario: "navio", semente: `casco-${tamanho}`, tamanho });
+      const mar = (x: number, y: number) => (m.terreno[y]?.[x] ?? "#") === "#";
+      for (const b of m.paredes) {
+        const outra = b.lado === "n" ? { x: b.x, y: b.y - 1 } : { x: b.x - 1, y: b.y };
+        expect(mar(b.x, b.y) || mar(outra.x, outra.y), `parede no mar (${b.x},${b.y},${b.lado})`).toBe(false);
+      }
+      for (let y = 0; y < m.altura; y++) expect(m.terreno[y]).toBe(m.terreno[m.altura - 1 - y]);
+    }
+  });
+
   it("o tema pirata acrescenta canhões", () => {
     const conta = (tema?: string) => gerarNavio({ cenario: "navio", semente: "p", tamanho: "grande", tema }).objetos.filter(o => o.tipo === "canhao").length;
     expect(conta("pirata")).toBeGreaterThan(conta());
@@ -47,6 +59,6 @@ describe("gerarNavio", () => {
       { cenario: "navio" as const, semente: "codice" },
       { cenario: "navio" as const, semente: "antares", tamanho: "grande" as const, tema: "pirata" },
     ].map(op => hashTexto(JSON.stringify(gerarNavio(op))));
-    expect(hashes).toEqual(["5457530a", "b814b115", "9274c0fb"]);
+    expect(hashes).toEqual(["018f5c75", "613c5b35", "a32ebdc5"]);
   });
 });

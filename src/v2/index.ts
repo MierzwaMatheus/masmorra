@@ -3,3 +3,4 @@ export * from "./tipos.js";
 export { gerarMapa } from "./gerar.js";
 export { validarMapa } from "./validar.js";
 export { recortarMapaParaJogador } from "./recorte.js";
+export { ajustarMapa } from "./ajustes.js";
