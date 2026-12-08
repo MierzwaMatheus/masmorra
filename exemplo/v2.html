@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>masmorra v2 — cenários gerados a traço</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #2a2622; color: #eee; margin: 16px; }
+  label { margin-right: 12px; }
+  #info { font: 12px monospace; margin: 8px 0; color: #ccc; }
+  canvas { display: block; max-width: 100%; height: auto; box-shadow: 0 2px 12px #0008; }
+</style>
+</head>
+<body>
+<h1 style="font-size:20px">masmorra v2 — cenários gerados</h1>
+<div>
+  <label>cenário <select id="cenario"></select></label>
+  <label>semente <input id="semente" value="codice" size="12"></label>
+  <label>tamanho <select id="tamanho"><option>pequeno</option><option selected>medio</option><option>grande</option></select></label>
+  <label>tema <input id="tema" size="12" placeholder="acampamento, taverna, pirata…"></label>
+  <label>estilo <select id="estilo"><option value="caderno">caderno</option><option value="noturno">noturno</option></select></label>
+  <label><input type="checkbox" id="secretas"> secretas</label>
+  <label><input type="checkbox" id="jogador"> visão do jogador (1ª área)</label>
+  <label>casa px <input id="px" type="number" value="28" style="width:4em"></label>
+  <button id="gerar">gerar</button> <button id="prox">próxima semente</button>
+</div>
+<div id="info"></div>
+<canvas id="tela"></canvas>
+<script type="module">
+import { gerarMapa, validarMapa, recortarMapaParaJogador, CENARIOS } from "../dist/v2/index.js";
+import { desenharMapa, tamanhoEmPixelsV2, ESTILO_CADERNO, ESTILO_NOTURNO } from "../dist/v2/desenho/index.js";
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+for (const c of CENARIOS) $("cenario").add(new Option(c, c));
+for (const k of ["cenario","semente","tamanho","tema","estilo","px"]) if (q.get(k)) $(k).value = q.get(k);
+if (q.get("jogador")) $("jogador").checked = true;
+if (q.get("secretas")) $("secretas").checked = true;
+function gerar() {
+  const t0 = performance.now();
+  let m = gerarMapa({ cenario: $("cenario").value, semente: $("semente").value, tamanho: $("tamanho").value, tema: $("tema").value || undefined, secretas: 1 });
+  const erros = validarMapa(m);
+  if ($("jogador").checked) {
+    const a = m.areas.find(a => !m.areas.some(o => o.pai === a.id));
+    const vis = new Set([a.id, ...m.areas.filter(o => o.pai === a.id).map(o => o.id)]);
+    m = recortarMapaParaJogador(m, vis, new Set());
+  }
+  const px = Number($("px").value) || 28;
+  const { largura, altura } = tamanhoEmPixelsV2(m, px);
+  const cv = $("tela"); cv.width = largura; cv.height = altura;
+  desenharMapa(cv.getContext("2d"), m, { tamanhoCasa: px, estilo: $("estilo").value === "noturno" ? ESTILO_NOTURNO : ESTILO_CADERNO, grade: true, mostrarSecretas: $("secretas").checked });
+  $("info").textContent = `${m.cenario} ${m.largura}×${m.altura} · áreas ${m.areas.length} · portas ${m.portas.length} · objetos ${m.objetos.length} · luzes ${m.luzes.length} · ${(performance.now()-t0).toFixed(0)} ms · violações: ${erros.length ? erros.slice(0,3).join("; ") : "nenhuma"}`;
+}
+$("gerar").onclick = gerar;
+$("prox").onclick = () => { $("semente").value = Math.random().toString(36).slice(2, 8); gerar(); };
+gerar();
+</script>
+</body>
+</html>
