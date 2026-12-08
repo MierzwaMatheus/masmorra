@@ -255,24 +255,42 @@ const toco: Desenhista = (p, w, h) => {
 
 function pedraGenerica(p: Pincel, w: number, h: number, escura: boolean): void {
   const { ctx } = p;
-  const pts = poligonoIrregular(p, w / 2, h / 2, 6 + Math.floor(p.v * 3), 0.25);
+  const lados = (escura ? 9 : 7) + Math.floor(p.v * 3);
+  const pts = poligonoIrregular(p, w / 2, h / 2, lados, 0.3);
   sombra(p, () => caminho(ctx, pts, true), Math.min(w, h) / p.t);
   ctx.beginPath();
   caminho(ctx, pts, true);
   encher(p, p.e.preenchimento);
-  // facetas: ponto interno ligado a alguns vértices; metade de baixo mais escura
-  const c: Pt = { x: (p.rnd() - 0.6) * w * 0.2, y: (p.rnd() - 0.6) * h * 0.2 };
+  // topo plano deslocado para cima-esquerda; faces do lado de baixo-direita sombreadas
+  const c: Pt = { x: -w * (0.08 + p.rnd() * 0.1), y: -h * (0.08 + p.rnd() * 0.1) };
   const n = pts.length;
-  const ini = Math.floor(p.rnd() * n);
-  const fac: Pt[] = [c];
-  for (let k = 0; k < 3; k++) fac.push(pts[(ini + k) % n]!);
+  const ang = (q: Pt) => Math.atan2(q.y - c.y, q.x - c.x);
+  const sombreados = pts.map((q, i) => ({ q, i, a: ang(q) })).filter(({ a }) => a > -0.6 && a < 2.4);
+  if (sombreados.length >= 2) {
+    const ids = sombreados.map((s) => s.i).sort((x, y) => x - y);
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    for (const i of ids) ctx.lineTo(pts[i]!.x, pts[i]!.y);
+    ctx.closePath();
+    ctx.fillStyle = escura ? p.e.preenchimentoEscuro : p.e.sombra;
+    ctx.fill();
+    // tracinhos de sombra na face escura
+    ctx.beginPath();
+    const meio = pts[ids[Math.floor(ids.length / 2)]!]!;
+    for (let k = 0; k < 4; k++) {
+      const f = 0.35 + k * 0.13;
+      const x = c.x + (meio.x - c.x) * f;
+      const y = c.y + (meio.y - c.y) * f;
+      linha(ctx, x - w * 0.06, y + h * 0.06, x + w * 0.06, y - h * 0.06);
+    }
+    riscar(p, p.e.espDetalhe * 0.7);
+  }
+  // arestas do topo: do centro a 3 vértices espalhados
   ctx.beginPath();
-  caminho(ctx, fac, true);
-  ctx.fillStyle = escura ? p.e.preenchimentoEscuro : p.e.sombra;
-  ctx.fill();
-  ctx.beginPath();
-  for (let k = 0; k < 4; k += 2) linha(ctx, c.x, c.y, pts[(ini + k + (k ? 1 : 0)) % n]!.x, pts[(ini + k + (k ? 1 : 0)) % n]!.y);
-  linha(ctx, c.x, c.y, pts[(ini + 1) % n]!.x, pts[(ini + 1) % n]!.y);
+  for (let k = 0; k < 3; k++) {
+    const q = pts[Math.floor(((k + p.rnd() * 0.4) / 3) * n) % n]!;
+    linha(ctx, c.x, c.y, q.x, q.y);
+  }
   riscar(p);
   ctx.beginPath();
   caminho(ctx, pts, true);
@@ -348,33 +366,53 @@ const fogueira: Desenhista = (p, w, h) => {
 
 const barraca: Desenhista = (p, w, h) => {
   const { ctx } = p;
-  const x = -w / 2 * 0.9;
-  const y = -h / 2 * 0.9;
-  const W = w * 0.9;
-  const H = h * 0.9;
-  sombra(p, () => ctx.rect(x, y, W, H), 0.8);
+  const L = Math.max(w, h) * 0.86;
+  const A = Math.min(w, h) * 0.8;
+  ctx.save();
+  if (h > w) ctx.rotate(Math.PI / 2);
+  const sag = A * 0.08;
+  // lona: duas águas com a cumeeira no eixo x; bordas cedem um pouco entre as estacas
+  const agua = (lado: 1 | -1) => {
+    ctx.moveTo(-L / 2, 0);
+    ctx.lineTo(-L / 2, (lado * A) / 2);
+    ctx.quadraticCurveTo(0, lado * (A / 2 - sag), L / 2, (lado * A) / 2);
+    ctx.lineTo(L / 2, 0);
+    ctx.closePath();
+  };
+  sombra(p, () => { agua(1); agua(-1); }, 1);
   ctx.beginPath();
-  ctx.rect(x, y, W, H);
+  agua(-1);
   encher(p, p.e.preenchimento);
-  // meia lona sombreada
   ctx.beginPath();
-  ctx.rect(x, 0, W, H / 2);
-  ctx.fillStyle = p.e.sombra;
-  ctx.fill();
-  ctx.beginPath();
-  linha(ctx, x, 0, x + W, 0);
-  riscar(p, p.e.espObjeto);
+  agua(1);
+  encher(p, p.e.preenchimentoEscuro);
+  // costuras partindo da cumeeira
   ctx.beginPath();
   for (let i = 1; i < 4; i++) {
-    const xx = x + (W * i) / 4;
-    linha(ctx, xx, y + H * 0.08, xx, -H * 0.04);
-    linha(ctx, xx, H * 0.04, xx, y + H * 0.92);
+    const x = -L / 2 + (L * i) / 4;
+    linha(ctx, x, 0, x + L * 0.02, -A / 2 + sag * 0.8);
+    linha(ctx, x, 0, x + L * 0.02, A / 2 - sag * 0.8);
   }
-  // estacas
-  for (const [cx, cy] of [[x, y], [x + W, y], [x, y + H], [x + W, y + H]] as const) {
-    linha(ctx, cx, cy, cx + Math.sign(cx) * p.t * 0.18, cy + Math.sign(cy) * p.t * 0.18);
+  riscar(p, p.e.espDetalhe * 0.8);
+  // entrada aberta na frente
+  ctx.beginPath();
+  ctx.moveTo(L / 2, -A * 0.28);
+  ctx.lineTo(L / 2 + A * 0.22, 0);
+  ctx.lineTo(L / 2, A * 0.28);
+  ctx.closePath();
+  encher(p, p.e.abismo, p.e.espDetalhe * 1.2);
+  // cumeeira com as pontas dos mastros e os tirantes
+  ctx.beginPath();
+  linha(ctx, -L / 2 - A * 0.12, 0, L / 2 + A * 0.05, 0);
+  riscar(p, p.e.espObjeto * 1.2);
+  ctx.beginPath();
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const x0 = (sx * L) / 2;
+    const y0 = (sy * A) / 2;
+    linha(ctx, x0, y0, x0 + sx * p.t * 0.25, y0 + sy * p.t * 0.25);
   }
-  riscar(p);
+  riscar(p, p.e.espDetalhe * 0.8);
+  ctx.restore();
 };
 
 // ——— mobília ————————————————————————————————————————————————————————————

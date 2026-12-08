@@ -44,7 +44,49 @@ type Cena = {
   chao: PtContorno[][];
   /** Bordas tratadas como parede (paredes + portas). */
   bordasParede: Set<string>;
+  /** Vértices e bordas encostados no maciço: regiões de terreno ficam retas ali (o recorte do chão faz a curva). */
+  macico: { fixos: Set<string>; bordas: Set<string> };
 };
+
+function encostaNoMacico(mapa: Mapa): Cena["macico"] {
+  const fixos = new Set<string>();
+  const bordas = new Set<string>();
+  for (let y = -1; y <= mapa.altura; y++) for (let x = -1; x <= mapa.largura; x++) {
+    if (andavel(mapa, x, y)) continue;
+    for (const [vx, vy] of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] as const) fixos.add(`${vx},${vy}`);
+    bordas.add(`n${x},${y}`); bordas.add(`n${x},${y + 1}`); bordas.add(`o${x},${y}`); bordas.add(`o${x + 1},${y}`);
+  }
+  return { fixos, bordas };
+}
+
+/** Separa um laço suavizado em trechos que levam traço (segmentos sem `parede`). */
+function trechosLivres(lacosPx: readonly PtContorno[][]): { fechados: Pt[][]; trechos: Pt[][] } {
+  const trechos: Pt[][] = [];
+  const fechados: Pt[][] = [];
+  for (const l of lacosPx) {
+    const n = l.length;
+    const ini = l.findIndex((p) => p.parede);
+    if (ini < 0) { fechados.push(l); continue; }
+    let atual: Pt[] = [];
+    for (let k = 1; k <= n; k++) {
+      const i = (ini + k) % n;
+      const p = l[i]!;
+      if (!p.parede) {
+        if (!atual.length) atual.push(p);
+        atual.push(l[(i + 1) % n]!);
+      } else if (atual.length) { trechos.push(atual); atual = []; }
+    }
+    if (atual.length) trechos.push(atual);
+  }
+  return { fechados, trechos };
+}
+
+function riscarLivres(ctx: CanvasRenderingContext2D, lacosPx: readonly PtContorno[][]): void {
+  const { fechados, trechos } = trechosLivres(lacosPx);
+  ctx.beginPath();
+  for (const f of fechados) caminho(ctx, f, true);
+  for (const tr of trechos) caminho(ctx, tr);
+}
 
 /** Troca o alfa de uma cor rgba()/hex por `fator` × alfa original. */
 export function comAlfa(cor: string, fator: number): string {
@@ -258,15 +300,16 @@ function texturaPiso(c: Cena): void {
   const tabuas = new Path2DLike();
   const rachas = new Path2DLike();
   for (let y = 0; y < mapa.altura; y++) for (let x = 0; x < mapa.largura; x++) {
-    if (letra(mapa, x, y) !== ".") continue;
+    const l = letra(mapa, x, y);
+    if (l !== "." && l !== "D") continue;
     const area = porCasa.get(y * mapa.largura + x);
     const piso = area ? PISO[area.tipo] ?? padrao : padrao;
     const rnd = sorte.em("piso", x, y);
     if (piso === "grama") {
       ctx.fillStyle = e.grama;
       ctx.fillRect(x * t, y * t, t, t);
-      const n = Math.floor(rnd() * 3.2);
-      for (let k = 0; k < n; k++) grama.tufo((x + 0.1 + rnd() * 0.8) * t, (y + 0.2 + rnd() * 0.7) * t, t * (0.1 + rnd() * 0.06));
+      const n = Math.floor(rnd() * 2.6);
+      for (let k = 0; k < n; k++) grama.tufo((x + 0.1 + rnd() * 0.8) * t, (y + 0.2 + rnd() * 0.7) * t, t * (0.13 + rnd() * 0.07));
       if (rnd() < 0.12) grama.ponto((x + rnd()) * t, (y + rnd()) * t, t * 0.03);
     } else if (piso === "tabuas") {
       // tábuas horizontais (3 por casa) com emendas desencontradas
@@ -289,7 +332,7 @@ function texturaPiso(c: Cena): void {
   }
   ctx.strokeStyle = e.tintaFraca;
   ctx.fillStyle = e.tintaFraca;
-  ctx.lineWidth = Math.max(0.5, e.espDetalhe * t * 0.8);
+  ctx.lineWidth = Math.max(0.6, e.espDetalhe * t);
   grama.riscar(ctx);
   ctx.globalAlpha = 0.35;
   ctx.lineWidth = Math.max(0.5, e.espDetalhe * t * 0.6);
@@ -340,17 +383,20 @@ class Path2DLike {
 function caminhos(c: Cena): void {
   const { ctx, mapa, t, e, sorte } = c;
   if (!mapa.terreno.some((l) => l.includes("="))) return;
-  const ls = lacos(mapa, (x, y) => letra(mapa, x, y) === "=" || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { amp: 0.22, iter: 3, canal: 21 }));
+  const ls = lacos(mapa, (x, y) => letra(mapa, x, y) === "=" || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { fixos: c.macico.fixos, paredes: c.macico.bordas, amp: 0.22, iter: 3, canal: 21 }));
   if (!ls.length) return;
   ctx.save();
   caminhoLacos(ctx, ls);
   ctx.fillStyle = e.terra;
   ctx.fill("evenodd");
+  ctx.save();
+  riscarLivres(ctx, ls);
   ctx.setLineDash([t * 0.18, t * 0.14]);
   ctx.strokeStyle = e.tintaFraca;
   ctx.lineWidth = Math.max(0.5, e.espDetalhe * t * 0.8);
   ctx.stroke();
-  ctx.setLineDash([]);
+  ctx.restore();
+  caminhoLacos(ctx, ls);
   ctx.clip("evenodd");
   const pontos = new Path2DLike();
   for (let y = 0; y < mapa.altura; y++) for (let x = 0; x < mapa.largura; x++) {
@@ -369,7 +415,7 @@ function aguas(c: Cena): void {
   const ehAgua = (x: number, y: number) => { const l = letra(mapa, x, y); return l === "~" || l === "W"; };
   // o maciço entra na região: a água encosta na parede (o recorte do chão esconde o resto)
   if (!mapa.terreno.some((l) => l.includes("~") || l.includes("W"))) return;
-  const rasa = lacos(mapa, (x, y) => ehAgua(x, y) || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { amp: 0.28, iter: 4, canal: 31 }));
+  const rasa = lacos(mapa, (x, y) => ehAgua(x, y) || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { fixos: c.macico.fixos, paredes: c.macico.bordas, amp: 0.28, iter: 4, canal: 31 }));
   if (!rasa.length) return;
   const funda = lacos(mapa, (x, y) => letra(mapa, x, y) === "W").map((l) => suavizar(l, c, { amp: 0.32, iter: 4, canal: 33 }));
   ctx.save();
@@ -392,8 +438,8 @@ function aguas(c: Cena): void {
     for (let k = 0; k < n; k++) onda(ctx, (x + 0.25 + rnd() * 0.5) * t, (y + 0.2 + rnd() * 0.6) * t, t * 0.4);
   }
   ctx.stroke();
-  // margem: traço fino e uma segunda linha de ondulação por dentro
-  caminhoLacos(ctx, rasa);
+  // margem: traço fino só onde a água encontra o chão
+  riscarLivres(ctx, rasa);
   ctx.strokeStyle = e.tinta;
   ctx.lineWidth = Math.max(0.6, e.espDetalhe * t * 1.6);
   ctx.stroke();
@@ -424,17 +470,19 @@ function dificil(c: Cena): void {
 function abismos(c: Cena): void {
   const { ctx, mapa, t, e, sorte } = c;
   if (!mapa.terreno.some((l) => l.includes("C"))) return;
-  const ls = lacos(mapa, (x, y) => letra(mapa, x, y) === "C" || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { amp: 0.15, iter: 2, canal: 41 }));
+  const ls = lacos(mapa, (x, y) => letra(mapa, x, y) === "C" || !andavel(mapa, x, y)).map((l) => suavizar(l, c, { fixos: c.macico.fixos, paredes: c.macico.bordas, amp: 0.15, iter: 2, canal: 41 }));
   if (!ls.length) return;
   ctx.save();
   caminhoLacos(ctx, ls);
   ctx.fillStyle = e.abismo;
   ctx.fill("evenodd");
+  riscarLivres(ctx, ls);
   ctx.strokeStyle = e.tinta;
   ctx.lineWidth = e.espContorno * t;
   ctx.lineJoin = "round";
   ctx.stroke();
   // fendas claras para dar profundidade
+  caminhoLacos(ctx, ls);
   ctx.clip("evenodd");
   ctx.strokeStyle = comAlfa(e.chao, 0.25);
   ctx.lineWidth = Math.max(0.5, e.espDetalhe * t);
@@ -492,7 +540,16 @@ function luzes(c: Cena): void {
   if (!mapa.luzes.length) return;
   ctx.save();
   ctx.globalCompositeOperation = e.luzComposicao;
+  const porCasa = areasPorCasa(mapa);
   for (const l of mapa.luzes) {
+    // o brilho fica na área da luz (não atravessa parede); luz fora de área brilha livre
+    const area = porCasa.get(Math.floor(l.pos.y) * mapa.largura + Math.floor(l.pos.x));
+    ctx.save();
+    if (area && mapa.paredes.length) {
+      ctx.beginPath();
+      for (const p of area.casas) ctx.rect(p.x * t, p.y * t, t, t);
+      ctx.clip();
+    }
     const cx = l.pos.x * t;
     const cy = l.pos.y * t;
     const R = Math.max(0.5, l.raio) * t;
@@ -504,6 +561,7 @@ function luzes(c: Cena): void {
     g.addColorStop(1, comAlfa(cor, 0));
     ctx.fillStyle = g;
     ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -524,7 +582,7 @@ function mata(c: Cena, dist: number[]): void {
     const rnd = sorte.em("mata", x, y);
     // densidade: 1 copa grande por casa, menos no miolo (as grandes cobrem)
     if (d > 2 && rnd() < 0.55) continue;
-    const r = t * (d === 1 ? 0.6 + rnd() * 0.4 : d === 2 ? 0.85 + rnd() * 0.5 : 1.1 + rnd() * 0.7);
+    const r = t * (d === 1 ? 0.75 + rnd() * 0.4 : d === 2 ? 0.85 + rnd() * 0.5 : 1.1 + rnd() * 0.7);
     copas.push({ x: (x + 0.5 + (rnd() - 0.5) * 0.6) * t, y: (y + 0.5 + (rnd() - 0.5) * 0.6) * t, r, v: rnd(), ordem: rnd(), rnd });
   }
   copas.sort((a, b) => a.ordem - b.ordem);
@@ -541,31 +599,10 @@ function mata(c: Cena, dist: number[]): void {
 /** Traço grosso suave onde o chão encontra o maciço sem parede. */
 function contorno(c: Cena): void {
   const { ctx, t, e } = c;
-  const trechos: Pt[][] = [];
-  const fechados: Pt[][] = [];
-  for (const l of c.chao) {
-    const n = l.length;
-    const ini = l.findIndex((p) => p.parede);
-    if (ini < 0) { fechados.push(l); continue; }
-    let atual: Pt[] = [];
-    for (let k = 1; k <= n; k++) {
-      const i = (ini + k) % n;
-      const p = l[i]!;
-      if (!p.parede) {
-        if (!atual.length) atual.push(p);
-        atual.push(l[(i + 1) % n]!);
-      } else if (atual.length) { trechos.push(atual); atual = []; }
-    }
-    if (atual.length) trechos.push(atual);
-  }
   ctx.save();
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  const tracar = () => {
-    ctx.beginPath();
-    for (const f of fechados) caminho(ctx, f, true);
-    for (const tr of trechos) caminho(ctx, tr);
-  };
+  const tracar = () => riscarLivres(ctx, c.chao);
   ctx.save();
   ctx.translate(t * 0.04, t * 0.05);
   tracar();
@@ -741,7 +778,7 @@ export function desenharMapa(ctx: CanvasRenderingContext2D, mapa: Mapa, opcoes: 
   for (let x = 0; x <= mapa.largura; x++) { fixos.add(`${x},0`); fixos.add(`${x},${mapa.altura}`); }
   for (let y = 0; y <= mapa.altura; y++) { fixos.add(`0,${y}`); fixos.add(`${mapa.largura},${y}`); }
   const suave = fora === "mata" ? { amp: 0.3, iter: 4 } : fora === "rocha" ? { amp: 0.16, iter: 3 } : { amp: 0.06, iter: 2 };
-  const base = { ctx, mapa, t, e, sorte, fora, bordasParede, chao: [] as PtContorno[][] };
+  const base = { ctx, mapa, t, e, sorte, fora, bordasParede, chao: [] as PtContorno[][], macico: encostaNoMacico(mapa) };
   const chao = lacosContorno(mapa).map((l) => suavizar(l, base, { ...suave, fixos, paredes: semTraco, canal: 11 }));
   const c: Cena = { ...base, chao };
   const dist = distanciaAoChao(mapa, 4);

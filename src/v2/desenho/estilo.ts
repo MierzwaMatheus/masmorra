@@ -63,7 +63,7 @@ export const ESTILO_CADERNO: EstiloTraco = {
   agua: "rgba(110,150,165,0.32)",
   aguaFunda: "rgba(70,110,135,0.45)",
   abismo: "#2a241f",
-  terra: "rgba(165,130,85,0.28)",
+  terra: "rgba(150,118,72,0.26)",
   grama: "rgba(120,140,80,0.10)",
   mar: "#d2d4c4",
   luzFogo: "rgba(240,150,50,0.42)",
