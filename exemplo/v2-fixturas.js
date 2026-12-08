@@ -18,7 +18,7 @@ function casasRet(x0, y0, x1, y1) {
   return c;
 }
 
-/** Paredes em toda borda entre áreas diferentes (ou área e fora), menos onde há porta. */
+/** Paredes em toda borda entre áreas diferentes (ou área e maciço), menos onde há porta. A borda da grade não vira parede. */
 function paredesPorArea(g, areas, portas) {
   const h = g.length, w = g[0].length;
   const id = new Map();
@@ -30,10 +30,10 @@ function paredesPorArea(g, areas, portas) {
   const anda = (x, y) => !(x < 0 || y < 0 || x >= w || y >= h || g[y][x] === "#");
   const comPorta = new Set(portas.map((p) => `${p.borda.lado}${p.borda.x},${p.borda.y}`));
   const out = [];
-  for (let y = 0; y <= h; y++) for (let x = 0; x < w; x++) {
+  for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) {
     if ((anda(x, y - 1) || anda(x, y)) && areaDe(x, y - 1) !== areaDe(x, y) && !comPorta.has(`n${x},${y}`)) out.push({ x, y, lado: "n" });
   }
-  for (let y = 0; y < h; y++) for (let x = 0; x <= w; x++) {
+  for (let y = 0; y < h; y++) for (let x = 1; x < w; x++) {
     if ((anda(x - 1, y) || anda(x, y)) && areaDe(x - 1, y) !== areaDe(x, y) && !comPorta.has(`o${x},${y}`)) out.push({ x, y, lado: "o" });
   }
   return out;
