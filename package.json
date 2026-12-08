@@ -13,6 +13,10 @@
     "./desenho": {
       "types": "./dist/desenho/index.d.ts",
       "import": "./dist/desenho/index.js"
+    },
+    "./v2": {
+      "types": "./dist/v2/index.d.ts",
+      "import": "./dist/v2/index.js"
     }
   },
   "files": [
