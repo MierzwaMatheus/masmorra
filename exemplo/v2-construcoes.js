@@ -6,6 +6,7 @@ const $ = id => document.getElementById(id);
 
 const COR_TERRENO = { "#": "#3b4048", ".": "#e9dfc7", "=": "#c9b48d", "~": "#8fb3c9", W: "#3d6f99", C: "#111", D: "#b9a27a" };
 const COR_AREA = { comodo: "rgba(255,240,200,0.55)", rua: "rgba(150,120,80,0.15)", praca: "rgba(120,170,110,0.25)", conves: "rgba(200,160,100,0.35)", cabine: "rgba(255,230,180,0.55)", patio: "rgba(110,160,90,0.25)" };
+const ROTULO = { canhao: "Cn", cama: "Cm", cadeira: "", caixote: "Cx", corda: "Co", carroca: "Ca", barril: "b", bau: "Ba", banco: "Bn", bancada: "Bc", balcao: "Bl", barraca: "Br", estante: "E", estatua: "Et", escada: "Es", mesa: "M", lareira: "L", fogao: "Fg", forja: "Fj", arvore: "", arbusto: "", alcapao: "Al", leme: "Le", mastro: "Ma", torre: "T", poco: "P", fonte: "Fo", lenha: "Ln", saco: "S", altar: "Al", bigorna: "Bg", gurupes: "" };
 const COR_OBJ = { arvore: "#3f7a3a", arbusto: "#6a9c4f", poco: "#6b7b8c", fonte: "#5c8fb8", carroca: "#8a5a2b", torre: "#555", mastro: "#5a3a1a", canhao: "#222", leme: "#7a4a1a", lareira: "#b5462a", fogao: "#a0522d", forja: "#c0392b" };
 
 async function gerar() {
@@ -27,7 +28,7 @@ async function gerar() {
 }
 
 function desenhar(m) {
-  const t = Math.max(6, Math.min(22, Math.floor(Math.min(1400 / m.largura, 900 / m.altura))));
+  const t = Math.max(6, Math.min(22, Math.floor(Math.min((innerWidth - 40) / m.largura, 1000 / m.altura))));
   const cv = $("tela");
   cv.width = m.largura * t;
   cv.height = m.altura * t;
@@ -84,10 +85,10 @@ function desenhar(m) {
     if (!redondo && w > 4) { g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(-w / 2, -h / 2, w, Math.max(1, h * 0.15)); }
     g.rotate((-o.rotacao * Math.PI) / 180);
     g.fillStyle = "#fff";
-    g.font = `${Math.max(7, t * 0.55)}px sans-serif`;
+    g.font = `${Math.max(7, t * 0.45)}px sans-serif`;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(o.tipo[0].toUpperCase(), 0, 0);
+    g.fillText(ROTULO[o.tipo] ?? o.tipo.slice(0, 2), 0, 0);
     g.restore();
   }
   // paredes
