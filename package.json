@@ -17,6 +17,10 @@
     "./v2": {
       "types": "./dist/v2/index.d.ts",
       "import": "./dist/v2/index.js"
+    },
+    "./v2/desenho": {
+      "types": "./dist/v2/desenho/index.d.ts",
+      "import": "./dist/v2/desenho/index.js"
     }
   },
   "files": [
