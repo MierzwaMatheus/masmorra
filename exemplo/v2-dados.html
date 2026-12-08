@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra v2 — dados (depuração)</title>
+<style>
+body{background:#1b1b1f;color:#ddd;font:14px sans-serif;margin:16px}
+label{margin-right:12px} pre{white-space:pre-wrap;max-width:1200px}
+canvas{display:block;margin-top:8px;background:#000}
+</style></head>
+<body>
+<h1>masmorra v2 — dados (preview de depuração)</h1>
+<label>Cenário <select id="cenario"><option>masmorra</option><option>caverna</option><option>floresta</option></select></label>
+<label>Semente <input id="semente" value="a"></label>
+<button id="anterior">◀</button><button id="proxima">▶</button>
+<label>Tamanho <select id="tamanho"><option>pequeno</option><option selected>medio</option><option>grande</option></select></label>
+<label>Tema <input id="tema" value="" style="width:8em"></label>
+<label>Casa <input id="casa" type="number" value="18" min="6" max="40" style="width:4em">px</label>
+<label><input id="contorno" type="checkbox" checked> contorno das áreas</label>
+<label><input id="jogador" type="checkbox"> visão do jogador (1ª área + filhas)</label>
+<pre id="info"></pre>
+<canvas id="tela"></canvas>
+<script type="module">
+import { gerarMapa, validarMapa, recortarMapaParaJogador } from "../dist/v2/index.js";
+const $ = (id) => document.getElementById(id);
+const PALETA = {
+  masmorra: { "#": "#3a3833", ".": "#e9e1cf", "=": "#cdb98f", "~": "#9cc7d9", "W": "#4d87a8", "C": "#111", "D": "#b8a88a" },
+  caverna:  { "#": "#4a4238", ".": "#e6dcc4", "=": "#cdb98f", "~": "#9cc7d9", "W": "#4d87a8", "C": "#111", "D": "#b5a281" },
+  floresta: { "#": "#2f4a2c", ".": "#d9e3b8", "=": "#cfb98a", "~": "#8fc3dd", "W": "#4d87a8", "C": "#111", "D": "#a89c6c" },
+};
+const COR_OBJ = { arvore: "#3f7a36", arbusto: "#6a9a4a", tronco: "#8a5a32", toco: "#7a5230", rocha: "#8b8b8b", pedra: "#a0a0a0",
+  fogueira: "#e8641e", barraca: "#c9a35a", mesa: "#8b5a2b", cadeira: "#a8743c", cama: "#7d5ca8", bau: "#c9a227", barril: "#8a5a32",
+  caixote: "#a07a46", estante: "#6b4a2a", armeiro: "#666", altar: "#d8d0ff", sarcofago: "#9a9488", ossos: "#f2efe6", pilar: "#555",
+  estatua: "#bbb", escada: "#444", tocha: "#ffb347", braseiro: "#e8641e", estalagmite: "#7a6e60", cogumelos: "#b04a8a",
+  saco_de_dormir: "#5a7aa8" };
+function hue(i) { return `hsl(${(i * 67) % 360} 80% 45%)`; }
+function atualizar() {
+  const op = { cenario: $("cenario").value, semente: $("semente").value, tamanho: $("tamanho").value };
+  if ($("tema").value) op.tema = $("tema").value;
+  const t0 = performance.now();
+  const m = gerarMapa(op);
+  const ms = (performance.now() - t0).toFixed(1);
+  const erros = validarMapa(m);
+  let alvo = m;
+  if ($("jogador").checked && m.areas[0]) {
+    const vis = new Set([m.areas[0].id, ...m.areas.filter(a => a.pai === m.areas[0].id).map(a => a.id)]);
+    alvo = recortarMapaParaJogador(m, vis, new Set());
+  }
+  desenhar(alvo, +$("casa").value);
+  const tipos = {};
+  for (const o of m.objetos) tipos[o.tipo] = (tipos[o.tipo] ?? 0) + 1;
+  $("info").textContent =
+    `${m.cenario} ${m.largura}×${m.altura} · ${ms} ms · áreas ${m.areas.length} · portas ${m.portas.length} ` +
+    `(${m.portas.filter(p => p.tipo === "secreta").length} secretas) · paredes ${m.paredes.length} · objetos ${m.objetos.length} · luzes ${m.luzes.length}\n` +
+    `áreas: ${m.areas.map(a => `${a.id}${a.funcao ? ":" + a.funcao : ""}${a.pai ? "^" + a.pai : ""}`).join(" ")}\n` +
+    `objetos: ${Object.entries(tipos).map(([k, v]) => `${k} ${v}`).join(", ")}\n` +
+    `violações: ${erros.length ? erros.join("; ") : "nenhuma"}`;
+}
+function desenhar(m, s) {
+  const c = $("tela");
+  c.width = m.largura * s; c.height = m.altura * s;
+  const g = c.getContext("2d");
+  const pal = PALETA[m.cenario] ?? PALETA.masmorra;
+  for (let y = 0; y < m.altura; y++) for (let x = 0; x < m.largura; x++) {
+    g.fillStyle = pal[m.terreno[y][x]] ?? "#f0f"; g.fillRect(x * s, y * s, s, s);
+  }
+  // grade fina no chão
+  g.strokeStyle = "rgba(0,0,0,.08)"; g.lineWidth = 1;
+  for (let x = 0; x <= m.largura; x++) { g.beginPath(); g.moveTo(x * s + .5, 0); g.lineTo(x * s + .5, m.altura * s); g.stroke(); }
+  for (let y = 0; y <= m.altura; y++) { g.beginPath(); g.moveTo(0, y * s + .5); g.lineTo(m.largura * s, y * s + .5); g.stroke(); }
+  // luzes
+  for (const l of m.luzes) {
+    const r = l.raio * s, gr = g.createRadialGradient(l.pos.x * s, l.pos.y * s, 0, l.pos.x * s, l.pos.y * s, r);
+    const cor = l.cor === "magia" ? "120,140,255" : l.cor === "dia" ? "255,255,220" : "255,160,40";
+    gr.addColorStop(0, `rgba(${cor},.45)`); gr.addColorStop(1, `rgba(${cor},0)`);
+    g.fillStyle = gr; g.fillRect(l.pos.x * s - r, l.pos.y * s - r, 2 * r, 2 * r);
+  }
+  // contorno das áreas (linha tracejada por cor)
+  if ($("contorno").checked) m.areas.forEach((a, i) => {
+    const dentro = new Set(a.casas.map(p => `${p.x},${p.y}`));
+    g.strokeStyle = hue(i); g.lineWidth = 2; g.setLineDash([4, 3]);
+    g.beginPath();
+    for (const p of a.casas) {
+      if (!dentro.has(`${p.x},${p.y - 1}`)) { g.moveTo(p.x * s + 2, p.y * s + 2); g.lineTo((p.x + 1) * s - 2, p.y * s + 2); }
+      if (!dentro.has(`${p.x},${p.y + 1}`)) { g.moveTo(p.x * s + 2, (p.y + 1) * s - 2); g.lineTo((p.x + 1) * s - 2, (p.y + 1) * s - 2); }
+      if (!dentro.has(`${p.x - 1},${p.y}`)) { g.moveTo(p.x * s + 2, p.y * s + 2); g.lineTo(p.x * s + 2, (p.y + 1) * s - 2); }
+      if (!dentro.has(`${p.x + 1},${p.y}`)) { g.moveTo((p.x + 1) * s - 2, p.y * s + 2); g.lineTo((p.x + 1) * s - 2, (p.y + 1) * s - 2); }
+    }
+    g.stroke(); g.setLineDash([]);
+    const c0 = a.casas[Math.floor(a.casas.length / 2)];
+    g.fillStyle = hue(i); g.font = `bold ${Math.max(9, s * 0.55)}px sans-serif`;
+    g.fillText(a.id, c0.x * s + 1, c0.y * s + s * 0.75);
+  });
+  // paredes
+  g.strokeStyle = "#111"; g.lineWidth = Math.max(2, s / 6); g.lineCap = "round";
+  g.beginPath();
+  for (const b of m.paredes) {
+    if (b.lado === "n") { g.moveTo(b.x * s, b.y * s); g.lineTo((b.x + 1) * s, b.y * s); }
+    else { g.moveTo(b.x * s, b.y * s); g.lineTo(b.x * s, (b.y + 1) * s); }
+  }
+  g.stroke();
+  // portas
+  for (const p of m.portas) {
+    const b = p.borda, h = b.lado === "n";
+    const cx = h ? (b.x + .5) * s : b.x * s, cy = h ? b.y * s : (b.y + .5) * s;
+    const w = h ? s * .7 : s * .3, hh = h ? s * .3 : s * .7;
+    g.fillStyle = p.tipo === "secreta" ? "#d22" : p.tipo === "arco" ? "#e9e1cf" : "#8b5a2b";
+    g.fillRect(cx - w / 2, cy - hh / 2, w, hh);
+    g.strokeStyle = "#111"; g.lineWidth = 1; g.strokeRect(cx - w / 2, cy - hh / 2, w, hh);
+    if (p.tipo === "secreta") { g.fillStyle = "#fff"; g.font = `bold ${s * .5}px sans-serif`; g.fillText("S", cx - s * .15, cy + s * .18); }
+  }
+  // objetos
+  for (const o of m.objetos) {
+    g.save(); g.translate(o.pos.x * s, o.pos.y * s); g.rotate(o.rotacao * Math.PI / 180);
+    const w = o.tamanho.w * s, h = o.tamanho.h * s;
+    g.fillStyle = COR_OBJ[o.tipo] ?? "#f0f";
+    const redondo = ["arvore", "arbusto", "rocha", "pedra", "fogueira", "toco", "ossos", "pilar", "estalagmite", "cogumelos", "tocha", "braseiro", "estatua"].includes(o.tipo);
+    g.globalAlpha = o.tipo === "arvore" ? (o.area ? .85 : .7) : .95;
+    g.beginPath();
+    if (redondo) g.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2); else g.rect(-w / 2, -h / 2, w, h);
+    g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = o.cobertura === "T" ? "#000" : o.cobertura === "Q" ? "#333" : o.cobertura === "H" ? "#666" : "rgba(0,0,0,.3)";
+    g.lineWidth = o.cobertura === "T" ? 2 : 1; g.stroke();
+    if (!redondo) { g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -h / 2); g.strokeStyle = "rgba(255,255,255,.6)"; g.stroke(); }
+    g.restore();
+  }
+}
+const passo = (d) => { const v = $("semente").value, m = v.match(/^(.*?)(\d+)$/); $("semente").value = m ? m[1] + Math.max(0, +m[2] + d) : v + "1"; atualizar(); };
+$("anterior").onclick = () => passo(-1); $("proxima").onclick = () => passo(1);
+const q = new URLSearchParams(location.search);
+for (const k of ["cenario", "semente", "tamanho", "tema", "casa"]) if (q.has(k)) $(k).value = q.get(k);
+document.querySelectorAll("input,select").forEach((e) => e.addEventListener("input", atualizar));
+atualizar();
+</script>
+</body></html>
