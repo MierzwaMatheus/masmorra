@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>masmorra — exemplo de desenho</title>
+  <style>
+    body { font-family: sans-serif; background: #1b1b20; color: #eee; padding: 1rem; }
+    canvas { image-rendering: pixelated; border: 1px solid #444; display: block; margin-top: .5rem; }
+  </style>
+</head>
+<body>
+  <h1>masmorra/desenho</h1>
+  <p>Antes de abrir: rode <code>npm run build</code> e sirva a raiz do repositório
+     (<code>python3 -m http.server</code>), depois acesse <code>/exemplo/index.html</code>.</p>
+  <label><input type="checkbox" id="escurecer" checked> Esmaecer a sala "Ossuário" (oculta)</label>
+  <canvas id="mapa"></canvas>
+  <script type="module" src="./exemplo.js"></script>
+</body>
+</html>

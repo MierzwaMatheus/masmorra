@@ -1,5 +1,5 @@
-export type { Recorte, Tileset, EntradaCasa } from "./tileset";
-export { tilesetCores } from "./cores";
-export { desenhar, tamanhoEmPixels, resolverCasa } from "./desenhar";
-export type { OpcoesDesenho } from "./desenhar";
-export { mascaraVizinhos } from "./mascara";
+export type { Recorte, Tileset, EntradaCasa } from "./tileset.js";
+export { tilesetCores } from "./cores.js";
+export { desenhar, tamanhoEmPixels, resolverCasa } from "./desenhar.js";
+export type { OpcoesDesenho } from "./desenhar.js";
+export { mascaraVizinhos } from "./mascara.js";

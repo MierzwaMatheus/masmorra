@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { COR_VEU, desenhar, resolverCasa, tamanhoEmPixels } from "./desenhar";
-import { tilesetCores } from "./cores";
-import type { Tileset } from "./tileset";
+import { COR_VEU, desenhar, resolverCasa, tamanhoEmPixels } from "./desenhar.js";
+import { tilesetCores } from "./cores.js";
+import type { Tileset } from "./tileset.js";
 import { contextoFalso, montarGrade } from "./util-teste";
 
 const conta = (c: { nome: string }[], n: string) => c.filter((x) => x.nome === n).length;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Grade } from "../tipos";
-import { hashPos, mascaraVizinhos } from "./mascara";
+import { hashPos, mascaraVizinhos } from "./mascara.js";
 
 export function grade(casas: string[]): Grade {
   return {

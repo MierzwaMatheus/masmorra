@@ -1,6 +1,6 @@
 import type { Casa, Grade, Pos } from "../tipos";
-import { hashPos, mascaraVizinhos } from "./mascara";
-import type { Recorte, Tileset } from "./tileset";
+import { hashPos, mascaraVizinhos } from "./mascara.js";
+import type { Recorte, Tileset } from "./tileset.js";
 
 export type OpcoesDesenho = {
   /** Lado de cada casa em pixels do canvas. */

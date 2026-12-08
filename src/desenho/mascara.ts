@@ -1,5 +1,5 @@
 import type { Grade, Pos } from "../tipos";
-import { BIT_L, BIT_N, BIT_O, BIT_S } from "./tileset";
+import { BIT_L, BIT_N, BIT_O, BIT_S } from "./tileset.js";
 
 function letraEm(grade: Grade, x: number, y: number): string | undefined {
   if (x < 0 || y < 0 || x >= grade.largura || y >= grade.altura) return undefined;

@@ -1,4 +1,4 @@
-import type { Tileset } from "./tileset";
+import type { Tileset } from "./tileset.js";
 
 /** Tileset sem imagem: só cores chapadas, com bom contraste. */
 export const tilesetCores: Tileset = {
