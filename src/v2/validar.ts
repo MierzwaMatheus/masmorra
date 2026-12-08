@@ -68,11 +68,19 @@ export function validarMapa(m: Mapa): string[] {
       areasDaCasa.set(k, lista);
     }
   }
+  // Área agrupadora: mãe que contém casas das filhas (construção → cômodos). Mãe só "de revelação"
+  // (sala → corredor vizinho) não agrupa e segue com as regras de folha.
+  const agrupadora = new Set<string>();
+  for (const lista of areasDaCasa.values()) {
+    for (const id of lista) {
+      if (temFilha.has(id) && lista.some(o => o !== id && areaPorId.get(o)?.pai === id)) agrupadora.add(id);
+    }
+  }
   for (const [k, lista] of areasDaCasa) {
     const x = k % largura;
     const y = Math.floor(k / largura);
     if (!andavel(ler(g, x, y))) continue;
-    const folhas = lista.filter(id => !temFilha.has(id));
+    const folhas = lista.filter(id => !agrupadora.has(id));
     if (folhas.length > 1) erros.push(`casa (${x},${y}) em mais de uma área folha: ${folhas.join(", ")}`);
   }
 
@@ -89,7 +97,7 @@ export function validarMapa(m: Mapa): string[] {
     const [c1, c2] = casasDaBorda(b);
     const a1 = dentro(g, c1.x, c1.y) ? areasDaCasa.get(indice(g, c1.x, c1.y)) ?? [] : [];
     const a2 = dentro(g, c2.x, c2.y) ? areasDaCasa.get(indice(g, c2.x, c2.y)) ?? [] : [];
-    const comum = a1.filter(id => a2.includes(id));
+    const comum = a1.filter(id => a2.includes(id) && !agrupadora.has(id));
     if (comum.length) erros.push(`parede ${fmtBorda(b)} dentro da área ${comum.join(", ")}`);
   }
 
