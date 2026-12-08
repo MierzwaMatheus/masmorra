@@ -3,7 +3,7 @@
  * BFS de alcance (paredes nas bordas + terreno que bloqueia) e contorno de área.
  * Puro: sem DOM, sem Math.random, sem Date.
  */
-import type { Borda, Pos, Terreno } from "./tipos.js";
+import type { Borda, Cobertura, Luz, Objeto, Pos, Terreno } from "./tipos.js";
 
 /** Grade de trabalho mutável. Fora da grade conta como "#". */
 export type Grade = { largura: number; altura: number; celulas: Terreno[] };
@@ -263,3 +263,167 @@ export const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 /** Lado da grade por tamanho. */
 export const LADO_POR_TAMANHO = { pequeno: 30, medio: 45, grande: 70 } as const;
+
+/** Acumula objetos e luzes com ids estáveis ("o1", "o2"…) e números arredondados. */
+export class Coletor {
+  readonly objetos: Objeto[] = [];
+  readonly luzes: Luz[] = [];
+  constructor(private readonly rng: () => number) {}
+
+  objeto(
+    tipo: string,
+    pos: Pos,
+    tamanho: { w: number; h: number },
+    area: string | null,
+    extra: { rotacao?: number; cobertura?: Cobertura } = {},
+  ): Objeto {
+    const o: Objeto = {
+      id: `o${this.objetos.length + 1}`,
+      tipo,
+      pos: { x: r2(pos.x), y: r2(pos.y) },
+      tamanho: { w: r2(tamanho.w), h: r2(tamanho.h) },
+      rotacao: Math.round(extra.rotacao ?? 0),
+      area,
+      ...(extra.cobertura ? { cobertura: extra.cobertura } : {}),
+      variacao: r2(this.rng()),
+    };
+    this.objetos.push(o);
+    return o;
+  }
+
+  luz(pos: Pos, raio: number, cor: Luz["cor"]): void {
+    this.luzes.push({ pos: { x: r2(pos.x), y: r2(pos.y) }, raio: r2(raio), cor });
+  }
+}
+
+/** Lado de uma casa voltado para fora da área. */
+export type LadoParede = "n" | "l" | "s" | "o";
+const DIR_LADO: Record<LadoParede, Pos> = { n: { x: 0, y: -1 }, l: { x: 1, y: 0 }, s: { x: 0, y: 1 }, o: { x: -1, y: 0 } };
+const ROT_LADO: Record<LadoParede, number> = { n: 0, l: 90, s: 180, o: 270 };
+const kxy = (k: string): [number, number] => k.split(",").map(Number) as [number, number];
+
+export type Encaixe = { pos: Pos; rotacao: number; x: number; y: number; fw: number; fh: number; lado?: LadoParede };
+
+/**
+ * Ocupação de uma área para mobiliar: escolhe encaixes livres (retângulos de casas inteiras),
+ * encostados na parede ou no meio, sem cortar a passagem entre as casas que sobram.
+ */
+export class Mobiliador {
+  readonly casas: Set<string>;
+  private readonly ocupadas = new Set<string>();
+  private readonly reservadas: Set<string>;
+  private readonly ordem: string[];
+
+  constructor(casas: readonly Pos[], reservadas: Iterable<string> = []) {
+    this.casas = new Set(casas.map(chave));
+    this.ordem = [...casas].sort((a, b) => a.y - b.y || a.x - b.x).map(chave);
+    this.reservadas = new Set(reservadas);
+  }
+
+  dentro(x: number, y: number): boolean {
+    return this.casas.has(`${x},${y}`);
+  }
+  livre(x: number, y: number): boolean {
+    const k = `${x},${y}`;
+    return this.casas.has(k) && !this.ocupadas.has(k) && !this.reservadas.has(k);
+  }
+  reservar(x: number, y: number): void {
+    this.reservadas.add(`${x},${y}`);
+  }
+  ocupar(x: number, y: number): void {
+    this.ocupadas.add(`${x},${y}`);
+  }
+  /** Lados da casa voltados para fora da área. */
+  ladosParede(x: number, y: number): LadoParede[] {
+    return (Object.keys(DIR_LADO) as LadoParede[]).filter(l => !this.dentro(x + DIR_LADO[l].x, y + DIR_LADO[l].y));
+  }
+  /** Casas livres encostadas na parede, com o lado da parede. */
+  casasDeParede(): { x: number; y: number; lado: LadoParede }[] {
+    const r: { x: number; y: number; lado: LadoParede }[] = [];
+    for (const k of this.ordem) {
+      const [x, y] = kxy(k);
+      if (!this.livre(x, y)) continue;
+      for (const lado of this.ladosParede(x, y)) r.push({ x, y, lado });
+    }
+    return r;
+  }
+  /** Casas livres (não ocupadas nem reservadas), em ordem estável. */
+  livres(): Pos[] {
+    return this.ordem.filter(k => !this.ocupadas.has(k) && !this.reservadas.has(k)).map(k => {
+      const [x, y] = kxy(k);
+      return { x, y };
+    });
+  }
+
+  private conexoSem(extra: Set<string>): boolean {
+    const resto = this.ordem.filter(k => !this.ocupadas.has(k) && !extra.has(k));
+    if (resto.length === 0) return true;
+    const alvo = new Set(resto);
+    const fila = [resto[0] as string];
+    const visto = new Set(fila);
+    for (let i = 0; i < fila.length; i++) {
+      const [x, y] = kxy(fila[i] as string);
+      for (const d of VIZINHOS4) {
+        const k = `${x + d.x},${y + d.y}`;
+        if (alvo.has(k) && !visto.has(k)) {
+          visto.add(k);
+          fila.push(k);
+        }
+      }
+    }
+    return visto.size === resto.length;
+  }
+
+  /**
+   * Encaixa um objeto de w×h casas. "parede": o lado comprido encosta inteiro na parede (rotação 0 = parede
+   * ao norte, 90 = leste, 180 = sul, 270 = oeste). "centro": nenhuma casa encosta na parede. Null se não couber.
+   */
+  colocar(rng: () => number, w: number, h: number, modo: "parede" | "centro" | "qualquer", tentativas = 12): Encaixe | null {
+    const candidatos: Encaixe[] = [];
+    const orientacoes: [number, number, boolean][] = w === h ? [[w, h, false]] : [[w, h, false], [h, w, true]];
+    for (const k of this.ordem) {
+      const [x, y] = kxy(k);
+      for (const [fw, fh, girado] of orientacoes) {
+        let ok = true;
+        for (let dy = 0; dy < fh && ok; dy++) for (let dx = 0; dx < fw && ok; dx++) if (!this.livre(x + dx, y + dy)) ok = false;
+        if (!ok) continue;
+        const pos = { x: x + fw / 2, y: y + fh / 2 };
+        if (modo === "parede") {
+          const ladoInteiro = (l: LadoParede): boolean => {
+            const cel: Pos[] = [];
+            if (l === "n") for (let dx = 0; dx < fw; dx++) cel.push({ x: x + dx, y });
+            if (l === "s") for (let dx = 0; dx < fw; dx++) cel.push({ x: x + dx, y: y + fh - 1 });
+            if (l === "o") for (let dy = 0; dy < fh; dy++) cel.push({ x, y: y + dy });
+            if (l === "l") for (let dy = 0; dy < fh; dy++) cel.push({ x: x + fw - 1, y: y + dy });
+            return cel.every(c => !this.dentro(c.x + DIR_LADO[l].x, c.y + DIR_LADO[l].y));
+          };
+          const lados: LadoParede[] = w === h ? ["n", "l", "s", "o"] : girado ? ["l", "o"] : ["n", "s"];
+          for (const lado of lados.filter(ladoInteiro)) candidatos.push({ pos, rotacao: ROT_LADO[lado], x, y, fw, fh, lado });
+        } else {
+          let toca = false;
+          for (let dy = 0; dy < fh && !toca; dy++)
+            for (let dx = 0; dx < fw && !toca; dx++) if (this.ladosParede(x + dx, y + dy).length) toca = true;
+          if (modo === "centro" && toca) continue;
+          candidatos.push({ pos, rotacao: girado ? 90 : 0, x, y, fw, fh });
+        }
+      }
+    }
+    for (let t = 0; t < tentativas && candidatos.length; t++) {
+      const i = Math.floor(rng() * candidatos.length);
+      const c = candidatos[i] as Encaixe;
+      candidatos.splice(i, 1);
+      const marca = new Set<string>();
+      for (let dy = 0; dy < c.fh; dy++) for (let dx = 0; dx < c.fw; dx++) marca.add(`${c.x + dx},${c.y + dy}`);
+      if (!this.conexoSem(marca)) continue;
+      for (const k of marca) this.ocupadas.add(k);
+      return c;
+    }
+    return null;
+  }
+}
+
+/** Centro da casa empurrado para o lado da parede (tocha, estátua encostada). */
+export const deslocarParaParede = (x: number, y: number, lado: LadoParede, d = 0.38): Pos => ({
+  x: x + 0.5 + DIR_LADO[lado].x * d,
+  y: y + 0.5 + DIR_LADO[lado].y * d,
+});
