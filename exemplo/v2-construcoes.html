@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra v2 — construções (depuração)</title>
+<style>
+body{background:#1b1b1f;color:#ddd;font:14px sans-serif;margin:16px}
+label{margin-right:12px} select,input{font:inherit}
+#info{white-space:pre-wrap;font-family:monospace;font-size:12px;color:#bbb}
+canvas{display:block;margin-top:10px;background:#000}
+</style></head>
+<body>
+<h1>masmorra v2 — casa, vila, cidade, navio (preview de depuração)</h1>
+<div>
+  <label>cenário <select id="cenario"><option>casa</option><option>vila</option><option>cidade</option><option>navio</option></select></label>
+  <label>semente <input id="semente" value="codice" size="12"></label>
+  <label>tamanho <select id="tamanho"><option>pequeno</option><option selected>medio</option><option>grande</option></select></label>
+  <label>tema <input id="tema" value="" size="10" placeholder="taverna, pirata…"></label>
+  <label>quantidade <input id="quantidade" value="" size="4"></label>
+  <label><input type="checkbox" id="rotulos" checked> rótulos</label>
+  <button id="gerar">gerar</button> <button id="proxima">próxima semente</button>
+</div>
+<pre id="info"></pre>
+<canvas id="tela"></canvas>
+<script type="module" src="./v2-construcoes.js"></script>
+</body>
+</html>
