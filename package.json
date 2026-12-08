@@ -1,0 +1,22 @@
+{
+  "name": "masmorra",
+  "version": "0.0.0",
+  "description": "Gerador determinístico de masmorras e salas táticas em grade, com desenho em canvas.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./desenho": { "types": "./dist/desenho/index.d.ts", "import": "./dist/desenho/index.js" }
+  },
+  "files": ["dist", "src"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~5.7.2",
+    "vitest": "^4.1.2"
+  }
+}
