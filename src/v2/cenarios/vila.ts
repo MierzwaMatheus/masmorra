@@ -1,4 +1,4 @@
-import { inteiro, pick, seededRandom, shuffle } from "../../rng.js";
+import { inteiro, pick, seededRandom, shuffle, type Aleatorio } from "../../rng.js";
 import type { Mapa, OpcoesMapa, Pos, Tamanho } from "../tipos.js";
 import { Construtor, bordaEntre, casasDoRet, construir, dentroRet, espalhar, type Lado, type Ret } from "./_construcao.js";
 
@@ -6,9 +6,45 @@ const LADOS_MAPA: Record<Tamanho, [number, number]> = { pequeno: [62, 50], medio
 const CONSTRUCOES: Record<Tamanho, [number, number]> = { pequeno: [8, 11], medio: [11, 15], grande: [15, 20] };
 export const CONSTRUCOES_MAX_VILA = 24;
 
-type Rua = { ret: Ret; horizontal: boolean };
+/**
+ * Estrada de terra com leve desvio: `centro(t)` dá a coordenada transversal (y da horizontal, x da vertical)
+ * em cada passo `t` ao longo dela, entre `ini` (incluído) e `fim` (excluído).
+ */
+type Rua = { horizontal: boolean; ini: number; fim: number; larg: number; centro: (t: number) => number };
 
-/** Vila: estradas de terra que se cruzam, praça com poço, casinhas viradas para a rua, cerca opcional. */
+/** Primeira e última casa transversais ocupadas pela rua no passo `t`. */
+const faixa = (r: Rua, t: number): [number, number] => {
+  const c = r.centro(t);
+  const a = c - Math.floor(r.larg / 2);
+  return [a, a + r.larg - 1];
+};
+
+/** Desvio em degraus suaves (±1 por trecho, no máximo ±2), reto perto dos pontos fixos. */
+function desvio(rng: Aleatorio, ini: number, fim: number, retos: [number, number][]): (t: number) => number {
+  const d: number[] = [];
+  let atual = 0;
+  let falta = inteiro(rng, 5, 10);
+  for (let t = ini; t < fim; t++) {
+    const reto = retos.some(([a, b]) => t >= a && t <= b);
+    if (reto) atual = 0;
+    else if (--falta <= 0) {
+      atual = Math.max(-2, Math.min(2, atual + pick(rng, [-1, 1, 1, -1, 0])));
+      falta = inteiro(rng, 5, 11);
+    }
+    d.push(atual);
+  }
+  return (t: number) => d[Math.max(0, Math.min(d.length - 1, t - ini))] ?? 0;
+}
+
+type Lote = { rets: Ret[]; frente: Lado; caixa: Ret };
+
+const caixaDe = (rets: Ret[]): Ret => {
+  const x0 = Math.min(...rets.map(r => r.x)), y0 = Math.min(...rets.map(r => r.y));
+  const x1 = Math.max(...rets.map(r => r.x + r.w)), y1 = Math.max(...rets.map(r => r.y + r.h));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+};
+
+/** Vila: estradas de terra com leve desvio, praça com poço, casas de tamanhos variados agrupadas ao longo das ruas, hortas, cercados e bosques. */
 export function gerarVila(op: OpcoesMapa): Mapa {
   const rng = seededRandom(`vila:${op.semente}`);
   const tamanho = op.tamanho ?? "medio";
@@ -21,25 +57,39 @@ export function gerarVila(op: OpcoesMapa): Mapa {
   // estradas: principal horizontal, transversal vertical, e às vezes uma secundária
   const ry = Math.floor(altura / 2) + inteiro(rng, -4, 4);
   const rx = Math.floor(largura / 2) + inteiro(rng, -6, 6);
-  const ruas: Rua[] = [{ ret: { x: 0, y: ry - 1, w: largura, h: 3 }, horizontal: true }];
-  if (tamanho !== "pequeno" || rng() < 0.7) ruas.push({ ret: { x: rx - 1, y: 0, w: 3, h: altura }, horizontal: false });
+  const temVertical = tamanho !== "pequeno" || rng() < 0.7;
+  const lp = tamanho === "pequeno" ? 7 : 9;
+  const cx = temVertical ? rx : Math.floor(largura / 2);
+  const praca: Ret = { x: cx - Math.floor(lp / 2), y: ry - Math.floor(lp / 2), w: lp, h: lp };
+  const pontas = (n: number): [number, number][] => [[-1, borda + 3], [n - borda - 4, n + 1]];
+  const ruas: Rua[] = [];
+  const retosH: [number, number][] = [...pontas(largura), [praca.x - 3, praca.x + praca.w + 2]];
+  ruas.push({ horizontal: true, ini: 0, fim: largura, larg: 3, centro: (() => { const d = desvio(rng, 0, largura, retosH); return (x: number) => ry + d(x); })() });
+  if (temVertical) {
+    const retosV: [number, number][] = [...pontas(altura), [praca.y - 3, praca.y + praca.h + 2]];
+    ruas.push({ horizontal: false, ini: 0, fim: altura, larg: 3, centro: (() => { const d = desvio(rng, 0, altura, retosV); return (y: number) => rx + d(y); })() });
+  }
   if (tamanho === "grande" || rng() < 0.35) {
     const emCima = rng() < 0.5;
     const y2 = emCima ? inteiro(rng, Math.floor(altura * 0.2), Math.floor(altura * 0.3)) : inteiro(rng, Math.floor(altura * 0.7), Math.floor(altura * 0.8));
     const paraDireita = rng() < 0.5;
-    const x0 = ruas.length > 1 ? (paraDireita ? rx : 0) : Math.floor(largura * 0.2);
-    const x1 = ruas.length > 1 ? (paraDireita ? largura : rx + 2) : Math.floor(largura * 0.8);
-    ruas.push({ ret: { x: x0, y: y2, w: x1 - x0, h: 2 }, horizontal: true });
+    const x0 = temVertical ? (paraDireita ? rx : 0) : Math.floor(largura * 0.2);
+    const x1 = temVertical ? (paraDireita ? largura : rx + 2) : Math.floor(largura * 0.8);
+    const retos2: [number, number][] = [...pontas(largura), [rx - 4, rx + 4]];
+    const d2 = desvio(rng, x0, x1, retos2);
+    ruas.push({ horizontal: true, ini: x0, fim: x1, larg: 2, centro: (x: number) => y2 + d2(x) });
   }
-  const lp = tamanho === "pequeno" ? 7 : 9;
-  const cx = ruas.length > 1 ? rx : Math.floor(largura / 2);
-  const praca: Ret = { x: cx - Math.floor(lp / 2), y: ry - Math.floor(lp / 2), w: lp, h: lp };
   c.pintarRet(praca, "=");
   c.novaArea("praca", "Praça", casasDoRet(praca), { prefixo: "praca" });
   ruas.forEach((r, i) => {
-    c.pintarRet(r.ret, "=");
-    const casas = casasDoRet(r.ret).filter(p => dentroRet(dentroCerca, p.x, p.y));
-    c.novaArea("rua", `Rua ${i + 1}`, casas, { prefixo: "rua" });
+    const casas: Pos[] = [];
+    for (let t = r.ini; t < r.fim; t++) {
+      const [a, b] = faixa(r, t);
+      for (let s = a; s <= b; s++) casas.push(r.horizontal ? { x: t, y: s } : { x: s, y: t });
+    }
+    const validas = casas.filter(p => c.dentro(p.x, p.y));
+    for (const p of validas) c.pintar(p.x, p.y, "=");
+    c.novaArea("rua", `Rua ${i + 1}`, validas.filter(p => dentroRet(dentroCerca, p.x, p.y)), { prefixo: "rua" });
   });
 
   // cerca: paredes no contorno, portões onde as ruas saem
@@ -55,44 +105,109 @@ export function gerarVila(op: OpcoesMapa): Mapa {
     }
   }
 
-  // construções: lotes encostados nas ruas, porta virada para a rua
+  // construções: casas agrupadas ao longo das ruas, a partir da praça para fora, com vielas de 1–2 casas
   const [nMin, nMax] = CONSTRUCOES[tamanho];
   const alvo = Math.max(1, Math.min(CONSTRUCOES_MAX_VILA, op.quantidade ?? inteiro(rng, nMin, nMax)));
-  const lotes: { ret: Ret; frente: Lado }[] = [];
-  const bloqueado = (r: Ret, folga: number) => {
-    for (let y = r.y - folga; y < r.y + r.h + folga; y++) for (let x = r.x - folga; x < r.x + r.w + folga; x++) {
-      if (!c.dentro(x, y)) return true;
-      if (c.terreno(x, y) !== ".") return true;
+  const lotes: Lote[] = [];
+  const miolo: Ret = { x: dentroCerca.x + 1, y: dentroCerca.y + 1, w: dentroCerca.w - 2, h: dentroCerca.h - 2 };
+  const bloqueado = (rets: Ret[]) => {
+    for (const r of rets) {
+      for (let y = r.y - 1; y < r.y + r.h + 1; y++) for (let x = r.x - 1; x < r.x + r.w + 1; x++) {
+        if (!c.dentro(x, y) || c.terreno(x, y) !== ".") return true;
+      }
+      if (!dentroRet(miolo, r.x, r.y) || !dentroRet(miolo, r.x + r.w - 1, r.y + r.h - 1)) return true;
+      for (const l of lotes) for (const o of l.rets) {
+        if (r.x - 1 < o.x + o.w && o.x - 1 < r.x + r.w && r.y - 1 < o.y + o.h && o.y - 1 < r.y + r.h) return true;
+      }
     }
-    if (!dentroRet({ x: dentroCerca.x + 1, y: dentroCerca.y + 1, w: dentroCerca.w - 2, h: dentroCerca.h - 2 }, r.x, r.y)) return true;
-    if (!dentroRet({ x: dentroCerca.x + 1, y: dentroCerca.y + 1, w: dentroCerca.w - 2, h: dentroCerca.h - 2 }, r.x + r.w - 1, r.y + r.h - 1)) return true;
-    return lotes.some(l => r.x - 2 < l.ret.x + l.ret.w && l.ret.x - 2 < r.x + r.w && r.y - 2 < l.ret.y + l.ret.h && l.ret.y - 2 < r.y + r.h);
+    return false;
   };
-  const pesos = ruas.flatMap((r, i) => Array.from({ length: Math.ceil((r.horizontal ? r.ret.w : r.ret.h) / 10) }, () => i));
-  for (let t = 0; t < 600 && lotes.length < alvo; t++) {
-    const rua = ruas[pick(rng, pesos)];
-    if (!rua) continue;
-    const pequena = rng() < 0.35;
-    const w = pequena ? inteiro(rng, 5, 6) : inteiro(rng, 6, 10);
-    const h = pequena ? inteiro(rng, 5, 6) : inteiro(rng, 5, 8);
-    const recuo = inteiro(rng, 1, 3);
-    const lado = rng() < 0.5 ? -1 : 1;
-    let ret: Ret, frente: Lado;
-    if (rua.horizontal) {
-      const x = inteiro(rng, rua.ret.x, rua.ret.x + rua.ret.w - w);
-      ret = lado < 0 ? { x, y: rua.ret.y - recuo - h, w, h } : { x, y: rua.ret.y + rua.ret.h + recuo, w, h };
-      frente = lado < 0 ? "s" : "n";
-    } else {
-      const y = inteiro(rng, rua.ret.y, rua.ret.y + rua.ret.h - h);
-      ret = lado < 0 ? { x: rua.ret.x - recuo - w, y, w, h } : { x: rua.ret.x + rua.ret.w + recuo, y, w, h };
-      frente = lado < 0 ? "l" : "o";
+
+  /** Planta em coordenadas da rua (ao longo `a`, profundidade `p` a partir da frente) → retângulos do mapa. */
+  const planta = (): { comp: number; partes: { a: number; p: number; ca: number; cp: number }[] } => {
+    const tipo = rng();
+    if (tipo < 0.3) {
+      const s = inteiro(rng, 4, 5);
+      return { comp: s, partes: [{ a: 0, p: 0, ca: s, cp: inteiro(rng, 4, 5) }] };
     }
-    if (bloqueado(ret, 1)) continue;
-    lotes.push({ ret, frente });
+    if (tipo < 0.55) {
+      const ca = inteiro(rng, 6, 9);
+      return { comp: ca, partes: [{ a: 0, p: 0, ca, cp: inteiro(rng, 5, 7) }] };
+    }
+    if (tipo < 0.72) {
+      // casa comprida, de frente larga e rasa
+      const ca = inteiro(rng, 8, 11);
+      return { comp: ca, partes: [{ a: 0, p: 0, ca, cp: inteiro(rng, 4, 5) }] };
+    }
+    // em L: corpo na frente e uma ala para os fundos numa das pontas
+    const ca = inteiro(rng, 6, 9);
+    const cp = inteiro(rng, 4, 5);
+    const aa = inteiro(rng, 3, Math.max(3, Math.floor(ca / 2)));
+    const ap = inteiro(rng, 3, 4);
+    return { comp: ca, partes: [{ a: 0, p: 0, ca, cp }, { a: rng() < 0.5 ? 0 : ca - aa, p: cp, ca: aa, cp: ap }] };
+  };
+
+  type Marcha = { rua: Rua; lado: -1 | 1; dir: -1 | 1; pos: number; fim: boolean; dist0: number };
+  const marchas: Marcha[] = [];
+  for (const rua of ruas) {
+    const meio = rua.horizontal ? cx : ry;
+    const partida = Math.max(rua.ini, Math.min(rua.fim - 1, meio));
+    for (const lado of [-1, 1] as const) for (const dir of [-1, 1] as const) {
+      // começa encostado na praça (se a rua passa por ela) ou no meio da rua
+      const pracaA = rua.horizontal ? [praca.x, praca.x + praca.w] : [praca.y, praca.y + praca.h];
+      const pos = dir > 0 ? Math.max(partida, (pracaA[1] ?? 0) + inteiro(rng, 0, 2)) : Math.min(partida, (pracaA[0] ?? 0) - inteiro(rng, 0, 2));
+      marchas.push({ rua, lado, dir, pos, fim: false, dist0: pos });
+    }
+  }
+  const tentar = (m: Marcha): boolean => {
+    const { rua, lado, dir } = m;
+    const pl = planta();
+    const a0 = dir > 0 ? m.pos : m.pos - pl.comp + 1;
+    if (a0 < rua.ini || a0 + pl.comp > rua.fim) {
+      m.fim = true;
+      return false;
+    }
+    // beira da rua no trecho da casa
+    let beira = lado < 0 ? Infinity : -Infinity;
+    for (let t = a0; t < a0 + pl.comp; t++) {
+      const [a, b] = faixa(rua, t);
+      beira = lado < 0 ? Math.min(beira, a) : Math.max(beira, b);
+    }
+    const recuo = inteiro(rng, 1, 2);
+    const frente: Lado = rua.horizontal ? (lado < 0 ? "s" : "n") : lado < 0 ? "l" : "o";
+    const rets: Ret[] = pl.partes.map(pt => {
+      const al = a0 + pt.a;
+      const p0 = lado < 0 ? beira - recuo - pt.p - pt.cp : beira + recuo + 1 + pt.p;
+      return rua.horizontal ? { x: al, y: p0, w: pt.ca, h: pt.cp } : { x: p0, y: al, w: pt.cp, h: pt.ca };
+    });
+    if (bloqueado(rets)) {
+      m.pos += dir * 2;
+      return false;
+    }
+    lotes.push({ rets, frente, caixa: caixaDe(rets) });
+    // viela de 1–2 casas; mais longe da praça, às vezes um vão maior (hortas, quintais)
+    const longe = Math.abs(m.pos - m.dist0) / Math.max(10, (rua.fim - rua.ini) / 2);
+    const vao = rng() < 0.2 + longe * 0.4 ? inteiro(rng, 4, 8) : inteiro(rng, 1, 3);
+    m.pos += dir * (pl.comp + vao);
+    return true;
+  };
+  for (let rodada = 0; rodada < 200 && lotes.length < alvo; rodada++) {
+    const vivas = marchas.filter(m => !m.fim);
+    if (vivas.length === 0) break;
+    for (const m of shuffle(rng, vivas)) {
+      if (lotes.length >= alvo) break;
+      for (let k = 0; k < 4 && !m.fim; k++) if (tentar(m)) break;
+    }
+  }
+  // sobra: tenta em qualquer ponto das ruas
+  for (let t = 0; t < 400 && lotes.length < alvo; t++) {
+    const rua = pick(rng, ruas);
+    tentar({ rua, lado: rng() < 0.5 ? -1 : 1, dir: 1, pos: inteiro(rng, rua.ini, rua.fim - 1), fim: false, dist0: 0 });
   }
 
   // funções: a maior é a taverna, depois ferreiro, capela (vila grande), armazém; o resto são casas
-  const porTamanho = lotes.map((l, i) => ({ l, i })).sort((a, b) => b.l.ret.w * b.l.ret.h - a.l.ret.w * a.l.ret.h || a.i - b.i);
+  const areaDe = (l: Lote) => l.rets.reduce((s, r) => s + r.w * r.h, 0);
+  const porTamanho = lotes.map((l, i) => ({ l, i })).sort((a, b) => areaDe(b.l) - areaDe(a.l) || a.i - b.i);
   const especiais = ["taverna", "ferreiro", ...(lotes.length >= 10 ? ["templo"] : []), ...(lotes.length >= 6 ? ["armazem"] : [])];
   const funcaoDe = new Map<number, string>();
   porTamanho.forEach(({ i }, n) => funcaoDe.set(i, especiais[n] ?? "casa"));
@@ -100,23 +215,68 @@ export function gerarVila(op: OpcoesMapa): Mapa {
   let nCasa = 0;
   lotes.forEach((l, i) => {
     const funcao = funcaoDe.get(i) ?? "casa";
-    const area = l.ret.w * l.ret.h;
-    const comodos = funcao === "casa" ? (area < 36 ? 1 : inteiro(rng, 1, area >= 56 ? 3 : 2)) : area >= 48 ? 2 : 1;
+    const area = areaDe(l);
+    const comodos = Math.max(l.rets.length, funcao === "casa" ? (area < 30 ? 1 : inteiro(rng, 1, area >= 50 ? 3 : 2)) : area >= 44 ? 2 : 1);
     const nome = funcao === "casa" ? `Casa ${++nCasa}` : (NOME[funcao] ?? "Construção");
     const entrada = [l.frente, ...shuffle(rng, (["n", "s", "l", "o"] as Lado[]).filter(x => x !== l.frente))];
-    construir(c, [l.ret], { nome, funcao, comodos, entrada, tema: op.tema, laco: 0 });
+    construir(c, l.rets, { nome, funcao, comodos, entrada, tema: op.tema, laco: 0 });
   });
 
-  // praça: poço ou fonte no meio, bancos; arredores: árvores, arbustos, carroças, lenha
+  // praça: poço ou fonte no meio, árvores
   const pc = { x: praca.x + Math.floor(praca.w / 2) - 1, y: praca.y + Math.floor(praca.h / 2) - 1 };
   const pracaId = c.folha(pc.x, pc.y);
   c.objeto(rng() < 0.6 ? "poco" : "fonte", { x: pc.x, y: pc.y, w: 2, h: 2 }, { tam: { w: 1.8, h: 1.8 }, area: pracaId });
   espalhar(c, "arvore", 2, 1, 1, { regiao: praca, folga: 0, area: pracaId, tam: { w: 1, h: 1 }, aceita: r => !dentroRet({ x: praca.x + 1, y: praca.y + 1, w: praca.w - 2, h: praca.h - 2 }, r.x, r.y) });
+
+  // quintais: hortas (plantação cercada) e cercados atrás ou ao lado das casas, a uma casa de distância
+  const fundos = (l: Lote): Lado => ({ n: "s", s: "n", l: "o", o: "l" } as const)[l.frente];
+  for (const l of shuffle(rng, lotes)) {
+    if (rng() > 0.6) continue;
+    const cercado = rng() < 0.3;
+    const lados: Lado[] = [fundos(l), ...shuffle(rng, (["n", "s", "l", "o"] as Lado[]).filter(x => x !== fundos(l) && x !== l.frente))];
+    for (const lado of lados) {
+      const w = inteiro(rng, 3, cercado ? 5 : 4), h = inteiro(rng, 3, cercado ? 5 : 4);
+      const b = l.caixa;
+      const r: Ret =
+        lado === "n" ? { x: inteiro(rng, b.x, b.x + Math.max(0, b.w - w)), y: b.y - 1 - h, w, h }
+        : lado === "s" ? { x: inteiro(rng, b.x, b.x + Math.max(0, b.w - w)), y: b.y + b.h + 1, w, h }
+        : lado === "o" ? { x: b.x - 1 - w, y: inteiro(rng, b.y, b.y + Math.max(0, b.h - h)), w, h }
+        : { x: b.x + b.w + 1, y: inteiro(rng, b.y, b.y + Math.max(0, b.h - h)), w, h };
+      const folgado = { x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 };
+      if (!dentroRet(miolo, folgado.x, folgado.y) || !dentroRet(miolo, folgado.x + folgado.w - 1, folgado.y + folgado.h - 1)) continue;
+      if (!c.livre(folgado, null)) continue;
+      quintal(c, r, cercado, lado);
+      break;
+    }
+  }
+
+  // roças: plantações maiores nos arredores, longe das ruas, às vezes cercadas
   const area = (Math.min(largura, altura) / 50) * (largura * altura) / 100;
-  espalhar(c, "arvore", Math.round(area * 0.3), 2, 2, { regiao: dentroCerca, tam: { w: 1.9, h: 1.9 } });
-  espalhar(c, "arbusto", Math.round(area * 0.35), 1, 1, { regiao: dentroCerca, tam: { w: 0.8, h: 0.8 } });
+  let rocas = 0;
+  for (let t = 0; t < 120 && rocas < Math.round(area / 10); t++) {
+    const w = inteiro(rng, 4, 7), h = inteiro(rng, 4, 6);
+    const r: Ret = { x: inteiro(rng, miolo.x + 1, miolo.x + miolo.w - w - 1), y: inteiro(rng, miolo.y + 1, miolo.y + miolo.h - h - 1), w, h };
+    if (perto(c, r, "=", 2) || !c.livre({ x: r.x - 1, y: r.y - 1, w: r.w + 2, h: r.h + 2 }, null)) continue;
+    if (lotes.some(l => r.x - 2 < l.caixa.x + l.caixa.w && l.caixa.x - 2 < r.x + r.w && r.y - 2 < l.caixa.y + l.caixa.h && l.caixa.y - 2 < r.y + r.h)) continue;
+    c.objeto("plantacao", r, { tam: { w: r.w, h: r.h }, area: null, cobertura: null });
+    if (rng() < 0.5) quintal(c, r, false, pick(rng, ["n", "s", "l", "o"] as Lado[]), false);
+    rocas++;
+  }
+
+  // bosques: árvores em grupos longe das ruas; arbustos soltos; carroças e lenha perto das ruas
+  const nBosques = Math.max(3, Math.round(area / 6));
+  for (let b = 0; b < nBosques; b++) {
+    const centro = { x: inteiro(rng, miolo.x + 2, miolo.x + miolo.w - 3), y: inteiro(rng, miolo.y + 2, miolo.y + miolo.h - 3) };
+    if (perto(c, { ...centro, w: 1, h: 1 }, "=", 2)) continue;
+    const raio = inteiro(rng, 3, 4);
+    const reg: Ret = { x: centro.x - raio, y: centro.y - raio, w: 2 * raio + 1, h: 2 * raio + 1 };
+    espalhar(c, "arvore", inteiro(rng, 3, 6), 2, 2, { regiao: reg, folga: 0, tam: { w: 1.9, h: 1.9 }, aceita: r => !perto(c, r, "=", 1) });
+    espalhar(c, "arbusto", inteiro(rng, 1, 3), 1, 1, { regiao: reg, folga: 0, tam: { w: 0.8, h: 0.8 } });
+  }
+  espalhar(c, "arvore", Math.round(area * 0.08), 2, 2, { regiao: dentroCerca, tam: { w: 1.9, h: 1.9 } });
+  espalhar(c, "arbusto", Math.round(area * 0.25), 1, 1, { regiao: dentroCerca, tam: { w: 0.8, h: 0.8 } });
   espalhar(c, "carroca", inteiro(rng, 1, 3), 2, 3, { regiao: dentroCerca, tam: { w: 1.6, h: 2.8 }, aceita: r => perto(c, r, "=", 2) });
-  espalhar(c, "lenha", inteiro(rng, 1, 4), 2, 1, { regiao: dentroCerca, tam: { w: 1.8, h: 0.7 } });
+  espalhar(c, "lenha", inteiro(rng, 1, 4), 2, 1, { regiao: dentroCerca, tam: { w: 1.8, h: 0.7 }, aceita: r => perto(c, r, "=", 4) });
   if (cercada) {
     // mata em volta da cerca
     for (const faixa of [
@@ -128,6 +288,30 @@ export function gerarVila(op: OpcoesMapa): Mapa {
     }
   }
   return c.finalizar("vila", op.semente);
+}
+
+/**
+ * Quintal no retângulo `r`: horta (plantação com cerca em três lados, aberta para a casa) ou cercado de bichos
+ * (cerca em volta com uma porteira). A cerca fica na beira do retângulo, sem ocupar casa.
+ */
+function quintal(c: Construtor, r: Ret, cercado: boolean, ladoDaCasa: Lado, plantar = true): void {
+  const aberto: Lado = ({ n: "s", s: "n", l: "o", o: "l" } as const)[ladoDaCasa];
+  if (!cercado && plantar) c.objeto("plantacao", r, { tam: { w: r.w, h: r.h }, area: null, cobertura: null });
+  else for (const p of casasDoRet(r)) c.reservar(p.x, p.y); // o pasto do cercado fica livre de árvores
+  const lados: Lado[] = cercado ? ["n", "s", "l", "o"] : (["n", "s", "l", "o"] as Lado[]).filter(l => l !== aberto);
+  for (const l of lados) {
+    const horizontal = l === "n" || l === "s";
+    const comp = horizontal ? r.w : r.h;
+    // porteira de uma casa no meio do lado que dá para a casa (cercado)
+    const trechos: [number, number][] = cercado && l === aberto ? [[0, Math.floor(comp / 2)], [Math.floor(comp / 2) + 1, comp]] : [[0, comp]];
+    for (const [a, b] of trechos) {
+      if (b - a <= 0) continue;
+      const seg: Ret = horizontal
+        ? { x: r.x + a, y: l === "n" ? r.y : r.y + r.h, w: b - a, h: 0 }
+        : { x: l === "o" ? r.x : r.x + r.w, y: r.y + a, w: 0, h: b - a };
+      c.objeto("cerca", seg, { tam: { w: b - a, h: 0.25 }, rot: horizontal ? 0 : 90, area: null, cobertura: null, marcar: false });
+    }
+  }
 }
 
 function perto(c: Construtor, r: Ret, t: string, d: number): boolean {
