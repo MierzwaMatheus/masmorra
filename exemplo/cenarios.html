@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra — cenários (arte do Noct)</title>
+<style>
+body{background:#1b1b1f;color:#ddd;font:14px sans-serif;margin:16px}
+figure{margin:0 0 24px} figcaption{margin:4px 0;font-weight:bold;font-size:16px}
+canvas{display:block;image-rendering:pixelated;max-width:100%}
+</style></head>
+<body>
+<h1>masmorra — cenários com a arte do Noct</h1>
+<p>Requer o link simbólico <code>exemplo/tilesets/noct-assets</code> (fora do git).</p>
+<pre id="info"></pre>
+<div id="cenarios"></div>
+<h2>Visão do jogador (só s1) — ruínas</h2>
+<div id="jogador"></div>
+<script type="module">
+import { gerarMasmorra, recortarParaJogador, validarGrade } from "../dist/index.js";
+import { desenhar, tamanhoEmPixels } from "../dist/desenho/index.js";
+import { carregar } from "./tilesets/noct.js";
+const TEMAS = { ruinas: "cripta", casa: "fortaleza", caverna: "caverna", floresta: "floresta" };
+const t = 32;
+const base = { semente: "cripta-42", salas: 7, tamanho: "media", secretas: 1 };
+function pintar(alvo, grade, ts, titulo) {
+  const f = document.createElement("figure"), c = document.createElement("canvas"), cap = document.createElement("figcaption");
+  cap.textContent = titulo;
+  const { largura, altura } = tamanhoEmPixels(grade, t);
+  c.width = largura; c.height = altura; c.id = titulo.split(" ")[0];
+  desenhar(c.getContext("2d"), grade, ts, { tamanhoCasa: t, grade: false });
+  f.append(cap, c); document.getElementById(alvo).append(f);
+}
+try {
+  for (const [cen, tema] of Object.entries(TEMAS)) {
+    const g = gerarMasmorra({ ...base, tema });
+    if (cen === "ruinas") document.getElementById("info").textContent = `${g.largura}×${g.altura} · ${g.salas.length} salas · violações: ${validarGrade(g).length}`;
+    const ts = await carregar(cen);
+    pintar("cenarios", g, ts, `${cen} (tema ${tema})`);
+    if (cen === "ruinas") pintar("jogador", recortarParaJogador(g, new Set(["s1"]), new Set()), ts, "ruinas (jogador)");
+  }
+} catch (e) { document.getElementById("info").textContent = "ERRO: " + e; console.error(e); }
+</script>
+</body></html>
