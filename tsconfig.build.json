@@ -1,1 +1,1 @@
-{ "extends": "./tsconfig.json", "exclude": ["src/**/*.test.ts", "src/desenho/util-teste.ts", "src/teste.fixtura.ts"] }
+{ "extends": "./tsconfig.json", "exclude": ["src/**/*.test.ts", "src/desenho/util-teste.ts", "src/teste.fixtura.ts", "src/v2/teste.fixtura.ts"] }
