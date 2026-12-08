@@ -47,6 +47,6 @@ describe("gerarNavio", () => {
       { cenario: "navio" as const, semente: "codice" },
       { cenario: "navio" as const, semente: "antares", tamanho: "grande" as const, tema: "pirata" },
     ].map(op => hashTexto(JSON.stringify(gerarNavio(op))));
-    expect(hashes).toEqual(["5457530a", "c085522c", "99425e31"]);
+    expect(hashes).toEqual(["5457530a", "b814b115", "9274c0fb"]);
   });
 });

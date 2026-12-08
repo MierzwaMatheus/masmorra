@@ -108,7 +108,7 @@ export function gerarNavio(op: OpcoesMapa): Mapa {
   for (const lado of [-1, 1]) {
     const xs: number[] = [];
     for (let x = xsPopa + 2; x <= xcProa - 2; x += passo) xs.push(x);
-    const escolha = xs.length > maxPorLado ? xs.filter((_, i) => i % Math.ceil(xs.length / maxPorLado) === 0).slice(0, maxPorLado) : xs;
+    const escolha = pirata ? xs.slice(0, maxPorLado) : xs.length > maxPorLado ? xs.filter((_, i) => i % Math.ceil(xs.length / maxPorLado) === 0).slice(0, maxPorLado) : xs;
     for (const x of escolha) {
       const y = lado < 0 ? y0 : y0 + boca - 1;
       const r = { x, y, w: 1, h: 1 };
@@ -129,9 +129,10 @@ export function gerarNavio(op: OpcoesMapa): Mapa {
       feitos++;
     }
   };
-  solto("barril", inteiro(rng, 3, 6), { w: 0.7, h: 0.7 });
-  solto("caixote", inteiro(rng, 1, 4), { w: 0.8, h: 0.8 });
-  solto("corda", inteiro(rng, 2, 4), { w: 0.7, h: 0.7 });
+  const escala = tamanho === "grande" ? 2 : tamanho === "medio" ? 1.5 : 1;
+  solto("barril", Math.round(inteiro(rng, 3, 6) * escala), { w: 0.7, h: 0.7 });
+  solto("caixote", Math.round(inteiro(rng, 1, 4) * escala), { w: 0.8, h: 0.8 });
+  solto("corda", Math.round(inteiro(rng, 2, 4) * escala), { w: 0.7, h: 0.7 });
   // gurupés para fora da proa
   c.objeto("gurupes", { x: xp + 1, y: meio - 1, w: largura - xp - 2, h: 2 }, { tam: { w: largura - xp - 2, h: 0.3 }, area: null, cobertura: null, marcar: false });
 
