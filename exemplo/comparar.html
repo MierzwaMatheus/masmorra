@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra — comparar tilesets</title>
+<style>
+body{background:#1b1b1f;color:#ddd;font:14px sans-serif;margin:16px}
+.linha{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+figure{margin:0} figcaption{margin:4px 0;font-weight:bold}
+canvas{display:block;image-rendering:pixelated;max-width:100%}
+table{border-collapse:collapse;margin-top:16px} td,th{border:1px solid #444;padding:3px 8px;text-align:left}
+</style></head>
+<body>
+<h1>masmorra — comparar tilesets</h1>
+<pre id="info"></pre>
+<div class="linha" id="lado"></div>
+<h2>Visão do jogador (só s1) — Kenney Scribble</h2>
+<div class="linha" id="jogador"></div>
+<h2>Legenda</h2>
+<table>
+<tr><th>Letra</th><th>cores</th><th>kenney-scribble</th><th>sbs-pedra</th></tr>
+<tr><td>.</td><td>pedra clara</td><td>piso quadriculado (variações)</td><td>pedra com sombra por máscara</td></tr>
+<tr><td>#</td><td>quase preto</td><td>cor de papel</td><td>quase preto</td></tr>
+<tr><td>W</td><td>cinza</td><td>corpo cinza + barras do wall.png por máscara</td><td>parede de pedra com chanfro por máscara</td></tr>
+<tr><td>C</td><td>azul escuro</td><td>cor chapada</td><td>cor chapada</td></tr>
+<tr><td>D</td><td>marrom</td><td>plantas</td><td>terra</td></tr>
+<tr><td>H / Q / T</td><td>verdes</td><td>caixote / barris empilhados / árvore</td><td>madeira / tijolo / metal</td></tr>
+<tr><td>portas</td><td>laranja / roxo</td><td>tábuas / piso rachado</td><td>cor chapada (laranja / roxo)</td></tr>
+<tr><td>objetos</td><td>cor + inicial</td><td>sarcófago=caixão, ossos=tábuas, urna=barril, candelabro=fogueira, caixote, barril</td><td>cor chapada por tipo</td></tr>
+</table>
+<script type="module">
+import { gerarMasmorra, recortarParaJogador, validarGrade } from "../dist/index.js";
+import { desenhar, tamanhoEmPixels, tilesetCores } from "../dist/desenho/index.js";
+import { carregar as kenney } from "./tilesets/kenney-scribble.js";
+import { carregar as sbs } from "./tilesets/sbs-pedra.js";
+const g = gerarMasmorra({ semente: "cripta-42", salas: 7, tamanho: "media", tema: "cripta", secretas: 1 });
+document.getElementById("info").textContent = `${g.largura}×${g.altura} · ${g.salas.length} salas · ${g.portas.length} portas · ${g.objetos.length} objetos · violações: ${validarGrade(g).length}`;
+const t = 24;
+function pintar(alvo, grade, ts, nome) {
+  const f = document.createElement("figure"), c = document.createElement("canvas"), cap = document.createElement("figcaption");
+  cap.textContent = nome;
+  const { largura, altura } = tamanhoEmPixels(grade, t);
+  c.width = largura; c.height = altura;
+  desenhar(c.getContext("2d"), grade, ts, { tamanhoCasa: t });
+  f.append(cap, c); document.getElementById(alvo).append(f);
+}
+const [k, s] = await Promise.all([kenney(), sbs()]);
+pintar("lado", g, tilesetCores, "cores");
+pintar("lado", g, k, "kenney-scribble");
+pintar("lado", g, s, "sbs-pedra");
+pintar("jogador", recortarParaJogador(g, new Set(["s1"]), new Set()), k, "kenney-scribble (jogador)");
+</script>
+</body></html>
