@@ -47,6 +47,6 @@ describe("gerarCasa", () => {
       { cenario: "casa" as const, semente: "codice" },
       { cenario: "casa" as const, semente: "taverna", tamanho: "grande" as const, tema: "taverna" },
     ].map(op => hashTexto(JSON.stringify(gerarCasa(op))));
-    expect(hashes).toEqual(["51e5d843", "d3a52a14", "aac7623b"]);
+    expect(hashes).toEqual(["c006aa3d", "02a4b0cd", "474b4ab8"]);
   });
 });

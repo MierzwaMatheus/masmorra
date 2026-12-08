@@ -59,6 +59,6 @@ describe("gerarCidade", () => {
       { cenario: "cidade" as const, semente: "codice" },
       { cenario: "cidade" as const, semente: "antares", tamanho: "grande" as const, quantidade: 60 },
     ].map(op => hashTexto(JSON.stringify(gerarCidade(op))));
-    expect(hashes).toEqual(["cd27a372", "6f079af1", "6b8efc87"]);
+    expect(hashes).toEqual(["8e0edb49", "664815b4", "b790e4b4"]);
   });
 });

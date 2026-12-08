@@ -60,6 +60,6 @@ describe("gerarVila", () => {
       { cenario: "vila" as const, semente: "codice" },
       { cenario: "vila" as const, semente: "antares", tamanho: "grande" as const, quantidade: 18 },
     ].map(op => hashTexto(JSON.stringify(gerarVila(op))));
-    expect(hashes).toEqual(["625e7513", "2b6b033f", "d70fdb07"]);
+    expect(hashes).toEqual(["1a60dc07", "8c33843f", "f5cfbfa3"]);
   });
 });

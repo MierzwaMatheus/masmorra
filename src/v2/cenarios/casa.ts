@@ -39,7 +39,7 @@ export function gerarCasa(op: OpcoesMapa): Mapa {
   const comodos = Math.max(1, Math.min(COMODOS_MAX, op.quantidade ?? COMODOS[tamanho]));
   const frente: Lado = pick(rng, ["s", "s", "n", "l", "o"] as const);
   const entrada = [frente, ...shuffle(rng, (["n", "s", "l", "o"] as Lado[]).filter(l => l !== frente))];
-  construir(c, planta, { nome: taverna ? "Taverna" : "Casa", funcao: taverna ? "taverna" : "casa", comodos, entrada, tema: op.tema });
+  construir(c, planta, { nome: taverna ? "Taverna" : "Casa", funcao: taverna ? "taverna" : "casa", comodos, entrada, tema: op.tema, principal: taverna ? 0.45 : comodos >= 4 ? 0.3 : undefined, entradaNoPrincipal: true });
 
   // quintal: poço, árvores, arbustos, lenha, carroça (fora de qualquer área)
   if (rng() < 0.6) espalhar(c, "poco", 1, 2, 2, { tam: { w: 1.6, h: 1.6 } });

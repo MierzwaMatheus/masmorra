@@ -304,6 +304,10 @@ export type OpcoesConstrucao = {
   /** Tipo da porta de entrada. */
   tipoEntrada?: Porta["tipo"];
   laco?: number;
+  /** Fração da planta reservada para o cômodo principal (salão, sala), que não é subdividido. */
+  principal?: number;
+  /** Entrada sempre no cômodo principal (qualquer lado), em vez de no lado preferido. */
+  entradaNoPrincipal?: boolean;
 };
 
 /**
@@ -313,9 +317,26 @@ export type OpcoesConstrucao = {
 export function construir(c: Construtor, planta: Ret[], op: OpcoesConstrucao): Construcao {
   const rng = c.rng;
   for (const r of planta) c.pintarRet(r, ".");
-  const rets = dividir(rng, planta, Math.max(planta.length, op.comodos));
+  const alvo = Math.max(planta.length, op.comodos);
+  let rets: Ret[] | null = null;
+  let fixo = -1;
+  const iMaior = planta.reduce((m, r, i) => (r.w * r.h > (planta[m]?.w ?? 0) * (planta[m]?.h ?? 0) ? i : m), 0);
+  const maior = planta[iMaior];
+  if (op.principal && alvo >= 3 && maior && Math.max(maior.w, maior.h) >= 7) {
+    const vertical = maior.w >= maior.h;
+    const dim = vertical ? maior.w : maior.h;
+    const corte = Math.max(3, Math.min(dim - 3, Math.round(dim * op.principal)));
+    const antes = rng() < 0.5;
+    const tamA = antes ? corte : dim - corte;
+    const a: Ret = vertical ? { x: maior.x, y: maior.y, w: tamA, h: maior.h } : { x: maior.x, y: maior.y, w: maior.w, h: tamA };
+    const b: Ret = vertical ? { x: maior.x + tamA, y: maior.y, w: maior.w - tamA, h: maior.h } : { x: maior.x, y: maior.y + tamA, w: maior.w, h: maior.h - tamA };
+    const [salao, resto] = antes ? [a, b] : [b, a];
+    rets = [salao, ...dividir(rng, [resto, ...planta.filter((_, i) => i !== iMaior)], alvo - 1)];
+    fixo = 0;
+  }
+  rets ??= dividir(rng, planta, alvo);
   const mae = c.novaMae("construcao", op.nome, op.funcao);
-  const ordem = rets.map((r, i) => ({ r, i })).sort((a, b) => b.r.w * b.r.h - a.r.w * a.r.h || a.i - b.i);
+  const ordem = rets.map((r, i) => ({ r, i })).sort((a, b) => (b.i === fixo ? 1 : 0) - (a.i === fixo ? 1 : 0) || b.r.w * b.r.h - a.r.w * a.r.h || a.i - b.i);
   const funcoes = FUNCOES[op.funcao] ?? FUNCOES.casa ?? [];
   const usadas = new Map<string, number>();
   const fnDe: string[] = [];
@@ -342,18 +363,19 @@ export function construir(c: Construtor, planta: Ret[], op: OpcoesConstrucao): C
   const principal = ordem[0]?.i ?? 0;
   let entrada: Porta | null = null;
   let raiz = principal;
-  procura: for (const lado of op.entrada) {
-    const ordemCm = [principal, ...shuffle(rng, comodos.map((_, i) => i).filter(i => i !== principal))];
-    for (const i of ordemCm) {
-      const cm = comodos[i];
-      if (!cm) continue;
-      const ext = bordasDoLado(cm.ret, lado).filter(e => foraOk(e.fora.x, e.fora.y) && !comodos.some(o => dentroRet(o.ret, e.fora.x, e.fora.y)));
-      const e = doMeio(rng, ext);
-      if (e) {
-        entrada = c.porta(e.borda, op.tipoEntrada ?? "porta");
-        raiz = i;
-        break procura;
-      }
+  const ordemCm = [principal, ...shuffle(rng, comodos.map((_, i) => i).filter(i => i !== principal))];
+  const tentativas = op.entradaNoPrincipal
+    ? ordemCm.flatMap(i => op.entrada.map(lado => ({ i, lado })))
+    : op.entrada.flatMap(lado => ordemCm.map(i => ({ i, lado })));
+  for (const { i, lado } of tentativas) {
+    const cm = comodos[i];
+    if (!cm) continue;
+    const ext = bordasDoLado(cm.ret, lado).filter(e => foraOk(e.fora.x, e.fora.y) && !comodos.some(o => dentroRet(o.ret, e.fora.x, e.fora.y)));
+    const e = doMeio(rng, ext);
+    if (e) {
+      entrada = c.porta(e.borda, op.tipoEntrada ?? "porta");
+      raiz = i;
+      break;
     }
   }
 
@@ -436,19 +458,21 @@ export function mesaComCadeiras(c: Construtor, cm: Comodo, op: { comprida?: bool
   for (let y = r.y + m; y + h <= r.y + r.h - m; y++) for (let x = r.x + m; x + w <= r.x + r.w - m; x++) cands.push({ x, y, w, h });
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
   const lista = op.centro ? cands.sort((a, b) => Math.hypot(a.x + w / 2 - cx, a.y + h / 2 - cy) - Math.hypot(b.x + w / 2 - cx, b.y + h / 2 - cy)) : shuffle(c.rng, cands);
-  for (const t of lista) {
-    if (!c.livre(t, cm.area.id)) continue;
-    // cadeiras nos lados compridos
-    const lados: { p: Pos; rot: number }[] = [];
-    if (w >= h) for (let x = t.x; x < t.x + w; x++) lados.push({ p: { x, y: t.y - 1 }, rot: 180 }, { p: { x, y: t.y + h }, rot: 0 });
-    else for (let y = t.y; y < t.y + h; y++) lados.push({ p: { x: t.x - 1, y }, rot: 90 }, { p: { x: t.x + w, y }, rot: 270 });
-    const livres = lados.filter(l => c.livre({ x: l.p.x, y: l.p.y, w: 1, h: 1 }, cm.area.id));
-    if (livres.length < 2) continue;
-    c.objeto("mesa", t, { tam: { w: w * 0.9, h: h * 0.8 } });
-    for (const l of livres) c.objeto("cadeira", { x: l.p.x, y: l.p.y, w: 1, h: 1 }, { rot: l.rot, tam: { w: 0.5, h: 0.5 }, cobertura: null });
-    return true;
-  }
+  for (const t of lista) if (mesaEm(c, cm, t)) return true;
   return false;
+}
+
+/** Mesa na pegada `t` com cadeiras nos lados compridos (precisa de 2+ cadeiras livres). */
+export function mesaEm(c: Construtor, cm: Comodo, t: Ret): boolean {
+  if (!c.livre(t, cm.area.id)) return false;
+  const lados: { p: Pos; rot: number }[] = [];
+  if (t.w >= t.h) for (let x = t.x; x < t.x + t.w; x++) lados.push({ p: { x, y: t.y - 1 }, rot: 180 }, { p: { x, y: t.y + t.h }, rot: 0 });
+  else for (let y = t.y; y < t.y + t.h; y++) lados.push({ p: { x: t.x - 1, y }, rot: 90 }, { p: { x: t.x + t.w, y }, rot: 270 });
+  const livres = lados.filter(l => c.livre({ x: l.p.x, y: l.p.y, w: 1, h: 1 }, cm.area.id));
+  if (livres.length < 2) return false;
+  c.objeto("mesa", t, { tam: { w: t.w * 0.9, h: t.h * 0.8 } });
+  for (const l of livres) c.objeto("cadeira", { x: l.p.x, y: l.p.y, w: 1, h: 1 }, { rot: l.rot, tam: { w: 0.5, h: 0.5 }, cobertura: null });
+  return true;
 }
 
 function lareira(c: Construtor, cm: Comodo, tipo = "lareira") {
@@ -522,8 +546,14 @@ export function mobiliar(c: Construtor, cm: Comodo, tema?: string): void {
         varios(2, barril);
       }
       lareira(c, cm);
-      const mesas = Math.max(1, Math.floor(area / 14));
-      varios(mesas, () => mesaComCadeiras(c, cm, { comprida: rng() < 0.4 }));
+      // mesas em fileiras, com corredor entre elas
+      const r = cm.ret;
+      let mesas = 0;
+      for (let y = r.y + 2; y + 1 < r.y + r.h - 1; y += 4) for (let x = r.x + 2; x + 1 < r.x + r.w - 1; x += 4) {
+        const comprida = rng() < 0.5 && x + 2 < r.x + r.w - 1;
+        if (mesaEm(c, cm, { x, y, w: comprida ? 2 : 1, h: 1 })) mesas++;
+      }
+      if (mesas === 0) mesaComCadeiras(c, cm, { centro: true });
       if (tema === "taverna" || rng() < 0.5) caixote();
       break;
     }
