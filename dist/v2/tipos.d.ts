@@ -1,0 +1,146 @@
+/**
+ * Contrato v2 do mapa. Mudanças só com o principal.
+ *
+ * Diferenças da v1:
+ * - um gerador por CENÁRIO (masmorra, caverna, floresta, casa, vila, cidade, navio);
+ * - paredes e portas ficam nas BORDAS entre casas (parede fina), não ocupam casa;
+ * - "área" no lugar de "sala": sala, cômodo, clareira, rua, praça, construção, convés…; áreas podem ter pai
+ *   (cômodo dentro de construção), e é a unidade que o mestre revela;
+ * - objetos com posição fracionária, tamanho, rotação e efeito tático (cobertura) — árvore, mesa, cama, baú, fogueira;
+ * - luzes (brilho de fogueira, lareira, vela).
+ * O desenho é feito por código (traço), sem tileset obrigatório.
+ */
+export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio";
+export declare const CENARIOS: readonly Cenario[];
+/**
+ * Terreno de cada casa:
+ *   "#" fora/maciço (rocha da caverna, mata fechada, mar em volta do navio, fora dos muros)
+ *   "." chão andável       "=" caminho/rua/estrada (andável)     "~" água rasa (difícil)
+ *   "W" água funda (bloqueia)   "C" abismo (bloqueia)   "D" terreno difícil (entulho, raízes, cascalho)
+ */
+export type Terreno = "#" | "." | "=" | "~" | "W" | "C" | "D";
+export declare const TERRENOS: readonly Terreno[];
+export type Pos = {
+    x: number;
+    y: number;
+};
+/**
+ * Borda de uma casa. Forma canônica: só "n" (borda de cima) e "o" (borda da esquerda) da casa (x, y).
+ * A borda de baixo de (x, y) é a "n" de (x, y+1); a da direita é a "o" de (x+1, y).
+ * x vai até `largura` (borda direita da grade) e y até `altura` (borda de baixo).
+ */
+export type Borda = {
+    x: number;
+    y: number;
+    lado: "n" | "o";
+};
+export type TipoArea = "sala" | "corredor" | "comodo" | "clareira" | "trilha" | "gruta" | "rua" | "praca" | "construcao" | "conves" | "cabine" | "porao" | "patio";
+export type Area = {
+    id: string;
+    nome: string;
+    tipo: TipoArea;
+    /** Função opcional para mobiliar e nomear: "quarto", "cozinha", "taverna", "ferreiro", "templo", "acampamento"… */
+    funcao?: string;
+    /** Área-mãe (cômodo → construção). Revelar a mãe NÃO revela as filhas. */
+    pai?: string;
+    casas: Pos[];
+};
+export type Porta = {
+    id: string;
+    borda: Borda;
+    /** As duas áreas que a porta liga; null = lado de fora/nenhuma área. */
+    areas: [string | null, string | null];
+    tipo: "porta" | "secreta" | "arco" | "portao" | "escada";
+};
+/** Efeito tático (letras do Antares): H meia, Q três quartos, T total (bloqueia visão e passagem). */
+export type Cobertura = "H" | "Q" | "T";
+export type Objeto = {
+    id: string;
+    /** Catálogo aberto: "arvore", "arbusto", "tronco", "toco", "pedra", "rocha", "fogueira", "barraca", "mesa", "cadeira",
+     *  "cama", "bau", "barril", "caixote", "estante", "lareira", "altar", "sarcofago", "ossos", "pilar", "estatua",
+     *  "poco", "fonte", "carroca", "mastro", "leme", "canhao", "escada", "alcapao", "corda", "entulho"… */
+    tipo: string;
+    /** Centro em unidades de casa (fracionário permitido). */
+    pos: Pos;
+    /** Tamanho em casas (largura, altura) antes da rotação. */
+    tamanho: {
+        w: number;
+        h: number;
+    };
+    /** Graus, sentido horário. */
+    rotacao: number;
+    /** Área que contém o objeto (para o recorte); null = fora de qualquer área (ex.: árvore da mata). */
+    area: string | null;
+    cobertura?: Cobertura;
+    /** Variação visual estável (0..1), sorteada pela semente. */
+    variacao: number;
+};
+export type Luz = {
+    pos: Pos;
+    raio: number;
+    cor: "fogo" | "magia" | "dia";
+};
+export type Mapa = {
+    versao: 2;
+    cenario: Cenario;
+    semente: string;
+    largura: number;
+    altura: number;
+    /** `altura` linhas de `largura` letras de `Terreno`. */
+    terreno: string[];
+    paredes: Borda[];
+    portas: Porta[];
+    areas: Area[];
+    objetos: Objeto[];
+    luzes: Luz[];
+};
+export declare const LIMITE_LADO_V2 = 120;
+export type Tamanho = "pequeno" | "medio" | "grande";
+export type OpcoesMapa = {
+    cenario: Cenario;
+    semente: string;
+    tamanho?: Tamanho;
+    /** Dica de quantidade principal: salas da masmorra, cômodos da casa, construções da vila/cidade, clareiras da floresta. */
+    quantidade?: number;
+    /** Tema livre que ajusta mobília/objetos: "cripta", "acampamento", "taverna", "pirata"… */
+    tema?: string;
+    secretas?: number;
+};
+/**
+ * Ajustes pontuais (pacote: `ajustarMapa(mapa, acao): ResultadoAjusteV2` em `src/v2/ajustes.ts`).
+ * Puro, não muta a entrada; revalida com `validarMapa` e, se quebrar, devolve `erro` e o mapa original.
+ */
+export type AcaoAjuste = {
+    acao: "renomear_area";
+    area: string;
+    nome: string;
+} | {
+    acao: "adicionar_objeto";
+    tipo: string;
+    area: string;
+    pos?: Pos;
+    tamanho?: {
+        w: number;
+        h: number;
+    };
+    rotacao?: number;
+    cobertura?: Cobertura;
+} | {
+    acao: "remover_objeto";
+    objeto: string;
+} | {
+    acao: "mudar_terreno";
+    pos: Pos;
+    terreno: Terreno;
+} | {
+    acao: "colocar_porta";
+    borda: Borda;
+    tipo: Porta["tipo"];
+} | {
+    acao: "remover_porta";
+    porta: string;
+};
+export type ResultadoAjusteV2 = {
+    mapa: Mapa;
+    erro?: string;
+};
