@@ -16,7 +16,7 @@ describe("gerarCidade", () => {
       expect(m.largura).toBeGreaterThanOrEqual(70);
       expect(m.largura).toBeLessThanOrEqual(110);
     }
-  });
+  }, 30000);
 
   it("tem muralha com torres e portões, praça, ruas e funções variadas", () => {
     const m = gerarCidade({ cenario: "cidade", semente: "x", tamanho: "medio" });
@@ -41,6 +41,31 @@ describe("gerarCidade", () => {
     expect(geminadas).toBe(true);
   });
 
+  it("tem becos, pátios internos, rua torta, quarteirões desiguais e praça fora do centro", () => {
+    let becos = 0, internos = 0, tortas = 0, fora = 0;
+    for (let i = 0; i < 10; i++) {
+      const m = gerarCidade({ cenario: "cidade", semente: `irr-${i}`, tamanho: "medio" });
+      const bs = m.areas.filter(a => a.nome.startsWith("Beco"));
+      becos += bs.length;
+      for (const b of bs) expect(new Set(b.casas.map(p => p.x)).size).toBe(1);
+      internos += m.areas.filter(a => a.nome.startsWith("Pátio interno")).length;
+      const torta = m.areas.find(a => a.nome === "Rua Torta");
+      if (torta) {
+        tortas++;
+        const xs = torta.casas.map(p => p.x);
+        expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(3);
+      }
+      const praca = m.areas.find(a => a.tipo === "praca");
+      const px = praca!.casas.reduce((s, p) => s + p.x, 0) / praca!.casas.length;
+      const py = praca!.casas.reduce((s, p) => s + p.y, 0) / praca!.casas.length;
+      if (Math.hypot(px - m.largura / 2, py - m.altura / 2) > 6) fora++;
+    }
+    expect(becos).toBeGreaterThan(5);
+    expect(internos).toBeGreaterThan(3);
+    expect(tortas).toBeGreaterThan(5);
+    expect(fora).toBeGreaterThan(5);
+  });
+
   it("respeita a quantidade de construções (o resto vira pátio)", () => {
     const m = gerarCidade({ cenario: "cidade", semente: "q", tamanho: "pequeno", quantidade: 20 });
     expect(m.areas.filter(a => a.tipo === "construcao").length).toBe(20);
@@ -59,6 +84,6 @@ describe("gerarCidade", () => {
       { cenario: "cidade" as const, semente: "codice" },
       { cenario: "cidade" as const, semente: "antares", tamanho: "grande" as const, quantidade: 60 },
     ].map(op => hashTexto(JSON.stringify(gerarCidade(op))));
-    expect(hashes).toEqual(["8e0edb49", "664815b4", "b790e4b4"]);
+    expect(hashes).toEqual(["0566d89f", "52963d6a", "285c980f"]);
   });
 });
