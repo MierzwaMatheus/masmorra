@@ -20,13 +20,18 @@ export function gerarNavio(op: OpcoesMapa): Mapa {
   const meio = y0 + boca / 2;
   const compProa = Math.round(boca * (0.85 + rng() * 0.2));
   const xProa = xp - compProa + 1;
+  // popa arredondada (quarto de elipse até um painel de popa reto) e proa em ogiva afilada, simétricas no eixo
+  const raioPopa = Math.max(3, Math.round(boca * 0.24));
   const meiaBoca = (x: number) => {
     if (x < xa || x > xp) return 0;
-    if (x === xa) return boca / 2 - 1;
-    if (x === xa + 1) return boca / 2 - 0.4;
-    if (x < xProa) return boca / 2;
+    const meia = boca / 2;
+    if (x < xa + raioPopa) {
+      const u = (xa + raioPopa - (x + 0.5)) / raioPopa;
+      return meia * (0.6 + 0.4 * Math.sqrt(Math.max(0, 1 - u * u)));
+    }
+    if (x < xProa) return meia;
     const t = (x - xProa + 0.5) / compProa;
-    return (boca / 2) * Math.pow(Math.max(0, 1 - t), 0.6);
+    return meia * Math.max(0, 1 - Math.pow(t, 1.7));
   };
   const noCasco = (x: number, y: number) => Math.abs(y + 0.5 - meio) < meiaBoca(x);
   for (let y = 0; y < altura; y++) for (let x = 0; x < largura; x++) if (noCasco(x, y)) c.pintar(x, y, ".");
@@ -68,12 +73,11 @@ export function gerarNavio(op: OpcoesMapa): Mapa {
     return { area: c.novaArea("cabine", n.nome, casas, { funcao: n.funcao, prefixo: "cabine" }), ret: r };
   });
 
-  // paredes: casco contra o mar e cabines contra o convés
-  const grupo = (x: number, y: number) => (noCasco(x, y) ? emCabine(x, y) : -2);
+  // paredes só entre cabines e convés: o casco contra o mar vem do terreno (contorno curvo, como na caverna)
   for (const p of casco) {
-    const g = grupo(p.x, p.y);
+    const g = emCabine(p.x, p.y);
     for (const v of [{ x: p.x + 1, y: p.y }, { x: p.x, y: p.y + 1 }, { x: p.x - 1, y: p.y }, { x: p.x, y: p.y - 1 }]) {
-      if (grupo(v.x, v.y) !== g) c.parede(bordaEntre(p, v));
+      if (noCasco(v.x, v.y) && emCabine(v.x, v.y) !== g) c.parede(bordaEntre(p, v));
     }
   }
   // portas: popa para o convés (lado leste), proa para a passagem do meio
