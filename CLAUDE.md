@@ -10,3 +10,9 @@ Pacote TypeScript que gera masmorras e salas táticas em grade. Consumidores: C�
 - Testes com vitest ao lado do código (`*.test.ts`). `npm test` e `npm run typecheck` verdes antes de cada commit.
 - Microcommits em Conventional Commits, mensagens em pt-BR.
 - Textos e nomes em pt-BR.
+
+## v2 (cenários)
+- Contrato novo em `src/v2/tipos.ts` (`Mapa`): um gerador por cenário, paredes/portas nas BORDAS entre casas, áreas (com pai) como unidade de revelação, objetos com tamanho/rotação/cobertura, luzes. Não mude sem o principal.
+- Geradores em `src/v2/cenarios/<cenario>.ts`, entrada única `gerarMapa(opcoes)` em `src/v2/gerar.ts`.
+- Desenho a traço (procedural, sem tileset) em `src/v2/desenho/`. Estilo próprio (tinta sobre papel); referências de terceiros servem só para o tipo de mapa, nunca para copiar arte.
+- A v1 (`src/*.ts`) continua funcionando até o Códice migrar.
