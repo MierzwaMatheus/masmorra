@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra — gerada</title>
+<style>body{background:#1b1b1f;color:#ddd;font:14px sans-serif;margin:16px} label{margin-right:12px} canvas{display:block;margin-top:12px;image-rendering:pixelated}</style></head>
+<body>
+<h1>masmorra — gerada</h1>
+<label>Semente <input id="semente" value="cripta-42"></label>
+<label>Salas <input id="salas" type="number" value="7" min="3" max="20" style="width:4em"></label>
+<label>Tamanho <select id="tamanho"><option>pequena</option><option selected>media</option><option>grande</option></select></label>
+<label>Tema <input id="tema" value="cripta" style="width:7em"></label>
+<label>Secretas <input id="secretas" type="number" value="1" min="0" style="width:3em"></label>
+<label><input id="jogador" type="checkbox"> Visão do jogador (só s1)</label>
+<pre id="info"></pre>
+<canvas id="tela"></canvas>
+<script type="module">
+import { gerarMasmorra, recortarParaJogador, validarGrade } from "../dist/index.js";
+import { desenhar, tamanhoEmPixels, tilesetCores } from "../dist/desenho/index.js";
+const $ = (id) => document.getElementById(id);
+function atualizar() {
+  const g = gerarMasmorra({ semente: $("semente").value, salas: +$("salas").value, tamanho: $("tamanho").value, tema: $("tema").value || undefined, secretas: +$("secretas").value });
+  const alvo = $("jogador").checked ? recortarParaJogador(g, new Set(["s1"]), new Set()) : g;
+  const t = 16, c = $("tela"), { largura, altura } = tamanhoEmPixels(alvo, t);
+  c.width = largura; c.height = altura;
+  desenhar(c.getContext("2d"), alvo, tilesetCores, { tamanhoCasa: t });
+  $("info").textContent = `${g.largura}×${g.altura} · ${g.salas.length} salas · ${g.corredores.length} corredores · ${g.portas.length} portas (${g.portas.filter(p=>p.secreta).length} secretas) · ${g.objetos.length} objetos · violações: ${validarGrade(g).length}`;
+}
+document.querySelectorAll("input,select").forEach((e) => e.addEventListener("input", atualizar));
+atualizar();
+</script>
+</body></html>
