@@ -1055,6 +1055,65 @@ const vela: Desenhista = (p) => {
   ctx.fill();
 };
 
+/** Horta: canteiro de terra com sulcos ao longo do lado maior e brotos em fila. */
+const plantacao: Desenhista = (p, w, h) => {
+  const { ctx, t } = p;
+  const m = t * 0.12;
+  ctx.beginPath();
+  retArred(ctx, -w / 2 + m, -h / 2 + m, w - 2 * m, h - 2 * m, t * 0.08);
+  ctx.fillStyle = p.e.terra;
+  ctx.fill();
+  const deitado = w >= h;
+  const comp = (deitado ? w : h) - 2 * m - t * 0.2;
+  const larg = (deitado ? h : w) - 2 * m;
+  const n = Math.max(2, Math.round(larg / (t * 0.5)));
+  ctx.save();
+  if (!deitado) ctx.rotate(Math.PI / 2);
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const y = -larg / 2 + ((i + 0.5) * larg) / n;
+    linha(ctx, -comp / 2, y + t * 0.1, comp / 2, y + t * 0.1);
+  }
+  riscar(p, p.e.espDetalhe * 0.9);
+  // brotos: tracinhos em V ao longo de cada sulco
+  ctx.beginPath();
+  const passo = Math.max(t * 0.32, 5);
+  for (let i = 0; i < n; i++) {
+    const y = -larg / 2 + ((i + 0.5) * larg) / n;
+    for (let x = -comp / 2 + passo / 2; x < comp / 2; x += passo) {
+      const jx = x + (p.rnd() - 0.5) * passo * 0.3;
+      const s = t * (0.07 + p.rnd() * 0.04);
+      ctx.moveTo(jx - s, y - s);
+      ctx.lineTo(jx, y + s * 0.3);
+      ctx.lineTo(jx + s, y - s);
+    }
+  }
+  riscar(p, p.e.espDetalhe * 1.1);
+  ctx.restore();
+};
+
+/** Cerca de madeira: travessa comprida com mourões a cada casa (largura = comprimento). */
+const cerca: Desenhista = (p, w) => {
+  const { ctx, t } = p;
+  ctx.beginPath();
+  linha(ctx, -w / 2, 0, w / 2, 0);
+  riscar(p, p.e.espDetalhe * 1.6);
+  ctx.beginPath();
+  linha(ctx, -w / 2, t * 0.06, w / 2, t * 0.06);
+  ctx.save();
+  ctx.globalAlpha = 0.5;
+  riscar(p, p.e.espDetalhe);
+  ctx.restore();
+  const n = Math.max(1, Math.round(w / t));
+  const r = Math.max(t * 0.08, 1.6);
+  for (let i = 0; i <= n; i++) {
+    const x = -w / 2 + (i * w) / n;
+    ctx.beginPath();
+    ctx.rect(x - r, -r, 2 * r, 2 * r);
+    encher(p, p.e.preenchimentoEscuro, p.e.espDetalhe * 1.2);
+  }
+};
+
 const desconhecido: Desenhista = (p, w, h) => {
   const { ctx } = p;
   const r = Math.max(p.t * 0.18, Math.min(w, h) / 2 * 0.6);
@@ -1072,11 +1131,11 @@ const desconhecido: Desenhista = (p, w, h) => {
 export const DESENHISTAS: Readonly<Record<string, Desenhista>> = {
   arvore, arbusto, tronco, toco, pedra, rocha, fogueira, barraca, mesa, cadeira, cama, bau, barril, caixote,
   estante, lareira, altar, sarcofago, ossos, pilar, estatua, poco, fonte, carroca, mastro, leme, canhao, escada,
-  alcapao, corda, entulho, tapete, vela,
+  alcapao, corda, entulho, tapete, vela, plantacao, cerca,
 };
 
 /** Ordem de desenho: chão primeiro (tapete, alçapão), copas por último. */
-const CAMADA: Readonly<Record<string, number>> = { tapete: 0, alcapao: 0, escada: 0, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
+const CAMADA: Readonly<Record<string, number>> = { tapete: 0, alcapao: 0, escada: 0, plantacao: 0, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
 
 /** Objetos pequenos: em escala pequena ganham tamanho mínimo (px) e traço reforçado para continuar legíveis. */
 const MINIMO_PX: Readonly<Record<string, number>> = { fogueira: 20, ossos: 18, barril: 13, cogumelos: 12, pedra: 10, caixote: 13, corda: 12 };
