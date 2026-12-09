@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8"><title>masmorra v2 · gerar</title>
+<style>body{font:14px system-ui;margin:16px;background:#ddd}label{margin-right:12px}canvas{display:block;margin-top:12px;background:#fff}</style></head>
+<body>
+  <label>cenário <select id="cenario"></select></label>
+  <label>semente <input id="semente" value="exemplo"></label>
+  <label>tamanho <select id="tamanho"><option>pequeno</option><option selected>medio</option><option>grande</option></select></label>
+  <label>quantidade <input id="quantidade" size="3"></label>
+  <button id="ir">Gerar</button>
+  <pre id="info"></pre>
+  <canvas id="tela"></canvas>
+<script type="module">
+import { gerarMapa, validarMapa, CENARIOS } from "../dist/v2/index.js";
+import { desenharMapa, tamanhoEmPixelsV2, ESTILO_CADERNO } from "../dist/v2/desenho/index.js";
+const $ = id => document.getElementById(id);
+const busca = new URLSearchParams(location.search);
+for (const c of CENARIOS) $("cenario").append(new Option(c, c));
+for (const k of ["cenario", "semente", "tamanho", "quantidade"]) if (busca.get(k)) $(k).value = busca.get(k);
+function ir() {
+  const op = { cenario: $("cenario").value, semente: $("semente").value, tamanho: $("tamanho").value };
+  if ($("quantidade").value) op.quantidade = Number($("quantidade").value);
+  const m = gerarMapa(op);
+  const erros = validarMapa(m);
+  $("info").textContent = `${m.largura}×${m.altura} · áreas: ${m.areas.map(a => a.nome).join(", ")}\nviolações: ${erros.length}`;
+  const t = 22;
+  const { largura, altura } = tamanhoEmPixelsV2(m, t);
+  const cv = $("tela");
+  cv.width = largura; cv.height = altura;
+  desenharMapa(cv.getContext("2d"), m, { tamanhoCasa: t, estilo: ESTILO_CADERNO, grade: true });
+}
+$("ir").onclick = ir;
+ir();
+</script>
+</body></html>

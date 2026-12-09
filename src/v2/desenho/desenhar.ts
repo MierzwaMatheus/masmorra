@@ -22,7 +22,7 @@ export function tamanhoEmPixelsV2(mapa: Mapa, tamanhoCasa: number): { largura: n
 
 type Fora = "rocha" | "mata" | "mar" | "campo";
 const FORA: Record<Mapa["cenario"], Fora> = {
-  masmorra: "rocha", caverna: "rocha", floresta: "mata", navio: "mar", casa: "campo", vila: "campo", cidade: "campo",
+  masmorra: "rocha", caverna: "rocha", floresta: "mata", navio: "mar", casa: "campo", vila: "campo", cidade: "campo", cemiterio: "campo",
 };
 
 type Piso = "grama" | "tabuas" | "pedra";

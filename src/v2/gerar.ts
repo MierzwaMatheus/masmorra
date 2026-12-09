@@ -1,5 +1,6 @@
 /** Entrada única da v2: despacha para o gerador do cenário. */
 import { gerarCasa } from "./cenarios/casa.js";
+import { gerarCemiterio } from "./cenarios/cemiterio.js";
 import { gerarCaverna } from "./cenarios/caverna.js";
 import { gerarCidade } from "./cenarios/cidade.js";
 import { gerarFloresta } from "./cenarios/floresta.js";
@@ -16,6 +17,7 @@ const GERADORES: Record<Cenario, (opcoes: OpcoesMapa) => Mapa> = {
   vila: gerarVila,
   cidade: gerarCidade,
   navio: gerarNavio,
+  cemiterio: gerarCemiterio,
 };
 
 /** Gera o mapa do cenário pedido. Determinístico: mesmas opções, mesmo mapa. */
