@@ -1,5 +1,5 @@
 /**
- * Helpers privados dos cenários construídos (casa, vila, cidade, navio).
+ * Helpers privados dos cenários construídos (casa, vila, cidade, navio, cemitério).
  * Convenções:
  * - a borda de uma porta NÃO entra em `paredes` (a porta ocupa o vão da parede);
  * - cada casa andável pertence a no máximo uma área folha; a mãe (construção) agrupa as filhas e

@@ -1064,6 +1064,87 @@ const cerca = (p, w) => {
         encher(p, p.e.preenchimentoEscuro, p.e.espDetalhe * 1.2);
     }
 };
+// ——— cemitério ——————————————————————————————————————————————————————————
+/** Silhueta de lápide de topo arredondado, centrada em (x, y), com largura `w` e altura (profundidade) `h`. */
+function formaLapide(ctx, x, y, w, h) {
+    const r = Math.min(w / 2, h * 0.9);
+    ctx.moveTo(x - w / 2, y + h / 2);
+    ctx.lineTo(x - w / 2, y - h / 2 + r);
+    ctx.arc(x, y - h / 2 + r, r, Math.PI, 0);
+    ctx.lineTo(x + w / 2, y + h / 2);
+    ctx.closePath();
+}
+function lapideEm(p, x, y, w, h) {
+    const { ctx } = p;
+    sombra(p, () => formaLapide(ctx, x, y, w, h), 0.7);
+    ctx.beginPath();
+    formaLapide(ctx, x, y, w, h);
+    encher(p, p.e.preenchimento);
+    // face lateral escura (pedra vista de cima, inclinada)
+    ctx.beginPath();
+    ctx.rect(x - w / 2, y + h * 0.18, w, h * 0.32);
+    encher(p, p.e.preenchimentoEscuro, p.e.espDetalhe);
+    if (p.v < 0.55) {
+        ctx.beginPath();
+        linha(ctx, x, y - h * 0.32, x, y + h * 0.08);
+        linha(ctx, x - w * 0.18, y - h * 0.16, x + w * 0.18, y - h * 0.16);
+        riscar(p, p.e.espDetalhe * 1.1);
+    }
+    else {
+        ctx.beginPath();
+        for (let k = 0; k < 2; k++)
+            linha(ctx, x - w * 0.26, y - h * 0.22 + k * h * 0.2, x + w * 0.26, y - h * 0.22 + k * h * 0.2);
+        riscar(p, p.e.espDetalhe * 0.8);
+    }
+    if (p.v > 0.8) {
+        // rachadura
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.3, y - h * 0.4);
+        ctx.lineTo(x + w * 0.12, y - h * 0.1);
+        ctx.lineTo(x + w * 0.22, y + h * 0.1);
+        riscar(p, p.e.espDetalhe * 0.7);
+    }
+}
+const lapide = (p, w, h) => lapideEm(p, 0, 0, w * 0.9, h * 0.9);
+/** Sepultura: monte de terra com a lápide na cabeceira (largura = 1 casa, altura = comprimento). */
+const tumulo = (p, w, h) => {
+    const { ctx, t } = p;
+    const mw = w * 0.82, mh = h * 0.68;
+    const my = h * 0.12;
+    ctx.beginPath();
+    retArred(ctx, -mw / 2, my - mh / 2, mw, mh, mw * 0.45);
+    ctx.fillStyle = p.e.terra;
+    ctx.fill();
+    tinta(p, p.e.espDetalhe);
+    ctx.stroke();
+    ctx.beginPath();
+    for (let k = 0; k < 3; k++) {
+        const y = my - mh * 0.25 + k * mh * 0.25;
+        linha(ctx, -mw * 0.22, y, mw * 0.22, y + t * 0.03);
+    }
+    riscar(p, p.e.espDetalhe * 0.6);
+    lapideEm(p, 0, -h / 2 + h * 0.14, w * 0.86, h * 0.2);
+};
+/** Cova aberta: buraco escuro com a terra tirada amontoada de um lado. */
+const cova = (p, w, h) => {
+    const { ctx } = p;
+    const bw = w * 0.62, bh = h * 0.78;
+    const lado = p.v < 0.5 ? -1 : 1;
+    ctx.beginPath();
+    const monte = poligonoIrregular(p, w * 0.32, h * 0.42, 9, 0.35).map((q) => ({ x: q.x + lado * w * 0.42, y: q.y }));
+    caminho(ctx, monte, true);
+    ctx.fillStyle = p.e.terra;
+    ctx.fill();
+    riscar(p, p.e.espDetalhe);
+    ctx.beginPath();
+    ctx.rect(-bw / 2 - lado * w * 0.06, -bh / 2, bw, bh);
+    encher(p, p.e.abismo);
+    ctx.beginPath();
+    linha(ctx, -bw / 2 - lado * w * 0.06, -bh / 2 + bh * 0.12, bw / 2 - lado * w * 0.06, -bh / 2 + bh * 0.12);
+    ctx.strokeStyle = p.e.preenchimentoEscuro;
+    ctx.lineWidth = Math.max(0.6, p.t * 0.03);
+    ctx.stroke();
+};
 const desconhecido = (p, w, h) => {
     const { ctx } = p;
     const r = Math.max(p.t * 0.18, Math.min(w, h) / 2 * 0.6);
@@ -1080,12 +1161,12 @@ const desconhecido = (p, w, h) => {
 export const DESENHISTAS = {
     arvore, arbusto, tronco, toco, pedra, rocha, fogueira, barraca, mesa, cadeira, cama, bau, barril, caixote,
     estante, lareira, altar, sarcofago, ossos, pilar, estatua, poco, fonte, carroca, mastro, leme, canhao, escada,
-    alcapao, corda, entulho, tapete, vela, plantacao, cerca,
+    alcapao, corda, entulho, tapete, vela, plantacao, cerca, lapide, tumulo, cova,
 };
 /** Ordem de desenho: chão primeiro (tapete, alçapão), copas por último. */
-const CAMADA = { tapete: 0, alcapao: 0, escada: 0, plantacao: 0, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
+const CAMADA = { tapete: 0, alcapao: 0, escada: 0, plantacao: 0, cova: 0, tumulo: 1, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
 /** Objetos pequenos: em escala pequena ganham tamanho mínimo (px) e traço reforçado para continuar legíveis. */
-const MINIMO_PX = { fogueira: 20, ossos: 18, barril: 13, cogumelos: 12, pedra: 10, caixote: 13, corda: 12 };
+const MINIMO_PX = { lapide: 11, fogueira: 20, ossos: 18, barril: 13, cogumelos: 12, pedra: 10, caixote: 13, corda: 12 };
 /** Escala (px por casa) a partir da qual nada é reforçado. */
 const ESCALA_CONFORTO = 26;
 export const camadaDoObjeto = (tipo) => CAMADA[tipo] ?? 2;

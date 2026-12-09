@@ -2,7 +2,7 @@
  * Contrato v2 do mapa. Mudanças só com o principal.
  *
  * Diferenças da v1:
- * - um gerador por CENÁRIO (masmorra, caverna, floresta, casa, vila, cidade, navio);
+ * - um gerador por CENÁRIO (masmorra, caverna, floresta, casa, vila, cidade, navio, cemiterio);
  * - paredes e portas ficam nas BORDAS entre casas (parede fina), não ocupam casa;
  * - "área" no lugar de "sala": sala, cômodo, clareira, rua, praça, construção, convés…; áreas podem ter pai
  *   (cômodo dentro de construção), e é a unidade que o mestre revela;
@@ -10,7 +10,7 @@
  * - luzes (brilho de fogueira, lareira, vela).
  * O desenho é feito por código (traço), sem tileset obrigatório.
  */
-export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio";
+export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio" | "cemiterio";
 export declare const CENARIOS: readonly Cenario[];
 /**
  * Terreno de cada casa:
@@ -100,7 +100,7 @@ export type OpcoesMapa = {
     cenario: Cenario;
     semente: string;
     tamanho?: Tamanho;
-    /** Dica de quantidade principal: salas da masmorra, cômodos da casa, construções da vila/cidade, clareiras da floresta. */
+    /** Dica de quantidade principal: salas da masmorra, cômodos da casa, construções da vila/cidade, clareiras da floresta, mausoléus do cemitério. */
     quantidade?: number;
     /** Tema livre que ajusta mobília/objetos: "cripta", "acampamento", "taverna", "pirata"… */
     tema?: string;

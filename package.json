@@ -1,6 +1,6 @@
 {
   "name": "masmorra",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Gerador determinístico de masmorras e salas táticas em grade, com desenho em canvas.",
   "license": "MIT",
   "type": "module",

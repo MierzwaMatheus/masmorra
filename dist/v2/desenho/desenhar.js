@@ -6,7 +6,7 @@ export function tamanhoEmPixelsV2(mapa, tamanhoCasa) {
     return { largura: mapa.largura * tamanhoCasa, altura: mapa.altura * tamanhoCasa };
 }
 const FORA = {
-    masmorra: "rocha", caverna: "rocha", floresta: "mata", navio: "mar", casa: "campo", vila: "campo", cidade: "campo",
+    masmorra: "rocha", caverna: "rocha", floresta: "mata", navio: "mar", casa: "campo", vila: "campo", cidade: "campo", cemiterio: "campo",
 };
 const PISO = {
     sala: "pedra", corredor: "pedra", gruta: "pedra", rua: "pedra", praca: "pedra",

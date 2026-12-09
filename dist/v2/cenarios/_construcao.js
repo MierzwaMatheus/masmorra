@@ -1,5 +1,5 @@
 /**
- * Helpers privados dos cenários construídos (casa, vila, cidade, navio).
+ * Helpers privados dos cenários construídos (casa, vila, cidade, navio, cemitério).
  * Convenções:
  * - a borda de uma porta NÃO entra em `paredes` (a porta ocupa o vão da parede);
  * - cada casa andável pertence a no máximo uma área folha; a mãe (construção) agrupa as filhas e
@@ -34,7 +34,7 @@ const COBERTURA = {
     mesa: "H", balcao: "H", barril: "H", bau: "H", caixote: "H", estante: "T", lareira: "H", cama: "H", fogao: "H",
     forja: "T", bigorna: "H", altar: "H", estatua: "T", pilar: "T", arvore: "T", arbusto: "H", poco: "H", fonte: "H",
     carroca: "Q", mastro: "T", canhao: "H", torre: "T", barraca: "Q", banco: "H", bancada: "H", lenha: "H", saco: "H",
-    leme: "H", tonel: "Q", rocha: "Q",
+    leme: "H", tonel: "Q", rocha: "Q", lapide: "H", tumulo: "H", sarcofago: "H",
 };
 export class Construtor {
     largura;
@@ -204,7 +204,7 @@ export class Construtor {
 export const NOME_COMODO = {
     sala: "Sala", cozinha: "Cozinha", quarto: "Quarto", despensa: "Despensa", oficina: "Oficina", taverna: "Salão",
     ferreiro: "Forja", templo: "Nave", sacristia: "Sacristia", armazem: "Depósito", loja: "Loja", casa: "Cômodo",
-    capitao: "Cabine do capitão", cabine: "Cabine", paiol: "Paiol",
+    capitao: "Cabine do capitão", cabine: "Cabine", paiol: "Paiol", mausoleu: "Câmara",
 };
 /** Funções dos cômodos (do maior para o menor) por função da construção. */
 const FUNCOES = {
@@ -214,6 +214,7 @@ const FUNCOES = {
     templo: ["templo", "sacristia", "quarto", "despensa"],
     armazem: ["armazem", "despensa", "oficina"],
     loja: ["loja", "despensa", "quarto", "cozinha"],
+    mausoleu: ["mausoleu", "mausoleu"],
 };
 /** Divide retângulos (BSP) até `alvo` folhas com lado mínimo `min`. */
 export function dividir(rng, rets, alvo, min = 3) {
@@ -621,6 +622,18 @@ export function mobiliar(c, cm, tema) {
             if (rng() < 0.5)
                 barril();
             break;
+        case "mausoleu": {
+            const nichos = area >= 20 ? inteiro(rng, 2, 3) : 1;
+            varios(nichos, () => encostar(c, cm, "sarcofago", 1, 2, { tam: { w: 0.9, h: 1.8 } }));
+            const vela = encostar(c, cm, "vela", 1, 1, { tam: { w: 0.3, h: 0.3 }, cobertura: null });
+            if (vela)
+                c.luz(vela.pos, 2, "fogo");
+            if (area >= 20 && rng() < 0.6)
+                encostar(c, cm, "estatua", 1, 1, { tam: { w: 0.8, h: 0.8 } });
+            if (rng() < 0.4)
+                noMiolo(c, cm, "ossos", 1, 1, { margem: 0, tam: { w: 0.8, h: 0.8 } });
+            break;
+        }
         case "paiol":
             varios(inteiro(rng, 2, 4), barril);
             varios(inteiro(rng, 1, 2), caixote);
