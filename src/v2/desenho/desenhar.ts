@@ -23,6 +23,9 @@ export function tamanhoEmPixelsV2(mapa: Mapa, tamanhoCasa: number): { largura: n
 type Fora = "rocha" | "mata" | "mar" | "campo";
 const FORA: Record<Mapa["cenario"], Fora> = {
   masmorra: "rocha", caverna: "rocha", floresta: "mata", navio: "mar", casa: "campo", vila: "campo", cidade: "campo", cemiterio: "campo",
+  estrada: "campo", acampamento: "mata", ruinas: "campo", templo: "campo", taverna: "campo", torre: "rocha",
+  pantano: "campo", costa: "mar", deserto: "campo", oasis: "campo", desfiladeiro: "rocha",
+  mina: "rocha", esgoto: "rocha", forte: "campo", arena: "rocha",
 };
 
 type Piso = "grama" | "tabuas" | "pedra";

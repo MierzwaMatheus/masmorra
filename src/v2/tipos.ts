@@ -11,8 +11,17 @@
  * O desenho é feito por código (traço), sem tileset obrigatório.
  */
 
-export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio" | "cemiterio";
-export const CENARIOS: readonly Cenario[] = ["masmorra", "caverna", "floresta", "casa", "vila", "cidade", "navio", "cemiterio"];
+export type Cenario =
+  | "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio" | "cemiterio"
+  | "estrada" | "acampamento" | "ruinas" | "templo" | "taverna" | "torre"
+  | "pantano" | "costa" | "deserto" | "oasis" | "desfiladeiro"
+  | "mina" | "esgoto" | "forte" | "arena";
+export const CENARIOS: readonly Cenario[] = [
+  "masmorra", "caverna", "floresta", "casa", "vila", "cidade", "navio", "cemiterio",
+  "estrada", "acampamento", "ruinas", "templo", "taverna", "torre",
+  "pantano", "costa", "deserto", "oasis", "desfiladeiro",
+  "mina", "esgoto", "forte", "arena",
+];
 
 /**
  * Terreno de cada casa:
@@ -79,6 +88,17 @@ export type Objeto = {
 
 export type Luz = { pos: Pos; raio: number; cor: "fogo" | "magia" | "dia" };
 
+export type AndarMapa = {
+  /** 0 = Térreo (T), positivo = acima (1, 2, 3…), negativo = subsolo (-1, -2, -3…). */
+  nivel: number;
+  /** Rótulo curto para UI ("T", "1", "2", "-1"…). */
+  rotulo: string;
+  /** Nome descritivo do pavimento ("Térreo", "1º Andar — Quartos", "Porão"…). */
+  nome: string;
+  /** Mapa completo daquele pavimento (mesmas dimensões, escadas alinhadas). */
+  mapa: Mapa;
+};
+
 export type Mapa = {
   versao: 2;
   cenario: Cenario;
@@ -92,7 +112,49 @@ export type Mapa = {
   areas: Area[];
   objetos: Objeto[];
   luzes: Luz[];
+  /** Presente quando o mapa possui camadas/pavimentos (inclui o pavimento principal). */
+  andares?: AndarMapa[];
 };
+
+export const CENARIOS_MULTI_ANDAR: readonly Cenario[] = ["torre", "taverna", "navio", "masmorra"];
+
+export type FaixaQuantidade = { min: number; max: number };
+
+/** Limites mínimo e máximo de `quantidade` por cenário e tamanho; null = cenário não usa quantidade. */
+export const LIMITES_QUANTIDADE: Record<Cenario, Record<Tamanho, FaixaQuantidade> | null> = {
+  masmorra: { pequeno: { min: 2, max: 7 }, medio: { min: 3, max: 11 }, grande: { min: 4, max: 16 } },
+  caverna: { pequeno: { min: 1, max: 2 }, medio: { min: 1, max: 3 }, grande: { min: 1, max: 4 } },
+  floresta: { pequeno: { min: 1, max: 3 }, medio: { min: 2, max: 4 }, grande: { min: 3, max: 6 } },
+  casa: { pequeno: { min: 1, max: 6 }, medio: { min: 2, max: 9 }, grande: { min: 3, max: 12 } },
+  vila: { pequeno: { min: 2, max: 10 }, medio: { min: 4, max: 16 }, grande: { min: 6, max: 22 } },
+  cidade: { pequeno: { min: 4, max: 24 }, medio: { min: 8, max: 44 }, grande: { min: 12, max: 72 } },
+  cemiterio: { pequeno: { min: 1, max: 3 }, medio: { min: 1, max: 5 }, grande: { min: 1, max: 7 } },
+  acampamento: { pequeno: { min: 2, max: 6 }, medio: { min: 3, max: 9 }, grande: { min: 4, max: 12 } },
+  ruinas: { pequeno: { min: 2, max: 4 }, medio: { min: 3, max: 6 }, grande: { min: 4, max: 8 } },
+  pantano: { pequeno: { min: 2, max: 5 }, medio: { min: 3, max: 8 }, grande: { min: 4, max: 10 } },
+  oasis: { pequeno: { min: 1, max: 3 }, medio: { min: 1, max: 4 }, grande: { min: 2, max: 6 } },
+  mina: { pequeno: { min: 2, max: 5 }, medio: { min: 3, max: 8 }, grande: { min: 4, max: 12 } },
+  navio: null,
+  estrada: null,
+  templo: null,
+  taverna: null,
+  torre: null,
+  costa: null,
+  deserto: null,
+  desfiladeiro: null,
+  esgoto: null,
+  forte: null,
+  arena: null,
+};
+
+export function limitesQuantidade(cenario: Cenario, tamanho: Tamanho = "medio"): FaixaQuantidade | null {
+  const porTamanho = LIMITES_QUANTIDADE[cenario];
+  return porTamanho ? porTamanho[tamanho] : null;
+}
+
+export function rotuloNivel(nivel: number): string {
+  return nivel === 0 ? "T" : String(nivel);
+}
 
 export const LIMITE_LADO_V2 = 120;
 
@@ -107,6 +169,8 @@ export type OpcoesMapa = {
   /** Tema livre que ajusta mobília/objetos: "cripta", "acampamento", "taverna", "pirata"… */
   tema?: string;
   secretas?: number;
+  /** Quantidade de andares/camadas (mínimo 1) para cenários multi-andar (torre, taverna, navio, masmorra). */
+  andares?: number;
 };
 
 /**
