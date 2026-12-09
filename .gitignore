@@ -1,3 +1,4 @@
 node_modules
 .claude/
 exemplo/tilesets/noct-assets
+web/dist
