@@ -24,7 +24,7 @@ import {
   Waves,
 } from "lucide-react";
 import { CENARIOS, CENARIOS_MULTI_ANDAR, limitesQuantidade, type Cenario, type Mapa, type Tamanho } from "masmorra/v2";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { I18N, SCENARIO_GROUPS, type Lang, type ScenarioGroup } from "../i18n";
 import type { StudioConfig, StyleId } from "../urlState";
 
@@ -68,11 +68,34 @@ type Props = {
 export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const [group, setGroup] = useState<ScenarioGroup>("all");
+  const [qtyDraft, setQtyDraft] = useState<string>(config.quantidade !== undefined ? String(config.quantidade) : "");
   const t = I18N[lang];
 
   const visibleScenarios =
     group === "all" ? CENARIOS : CENARIOS.filter((c) => SCENARIO_GROUPS[c] === group);
   const qtyLimits = limitesQuantidade(config.cenario, config.tamanho);
+
+  useEffect(() => {
+    setQtyDraft(config.quantidade !== undefined ? String(config.quantidade) : "");
+  }, [config.quantidade, config.cenario, config.tamanho]);
+
+  const commitQuantity = (raw: string) => {
+    if (!qtyLimits) return;
+    const v = raw.trim();
+    if (!v) {
+      setQtyDraft("");
+      onChange({ quantidade: undefined });
+      return;
+    }
+    const n = Math.round(Number(v));
+    if (!Number.isFinite(n)) {
+      setQtyDraft(config.quantidade !== undefined ? String(config.quantidade) : "");
+      return;
+    }
+    const clamped = Math.max(qtyLimits.min, Math.min(qtyLimits.max, n));
+    setQtyDraft(String(clamped));
+    onChange({ quantidade: clamped });
+  };
 
   return (
     <aside className="paper-card drafting-drawer" aria-label={t.scenario}>
@@ -203,14 +226,30 @@ export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props
                     max={qtyLimits.max}
                     placeholder={`${t.auto} (${qtyLimits.min}–${qtyLimits.max})`}
                     className="input"
-                    value={config.quantidade ?? ""}
+                    value={qtyDraft}
                     onChange={(e) => {
-                      const v = e.target.value.trim();
-                      if (!v) return onChange({ quantidade: undefined });
-                      const n = Number(v);
-                      if (Number.isInteger(n) && n >= qtyLimits.min && n <= qtyLimits.max) {
-                        onChange({ quantidade: n });
+                      const raw = e.target.value;
+                      setQtyDraft(raw);
+                      const v = raw.trim();
+                      if (!v) {
+                        onChange({ quantidade: undefined });
+                        return;
                       }
+                      const n = Math.round(Number(v));
+                      if (!Number.isFinite(n)) return;
+                      if (n > qtyLimits.max) {
+                        setQtyDraft(String(qtyLimits.max));
+                        onChange({ quantidade: qtyLimits.max });
+                      } else if (n >= qtyLimits.min) {
+                        onChange({ quantidade: n });
+                      } else if (n <= 0 || qtyLimits.max < 10) {
+                        setQtyDraft(String(qtyLimits.min));
+                        onChange({ quantidade: qtyLimits.min });
+                      }
+                    }}
+                    onBlur={(e) => commitQuantity(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") commitQuantity(qtyDraft);
                     }}
                   />
                 </div>
