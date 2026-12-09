@@ -1,6 +1,6 @@
 {
   "name": "masmorra",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Gerador determinístico de masmorras e salas táticas em grade, com desenho em canvas.",
   "license": "LGPL-3.0-or-later",
   "type": "module",
