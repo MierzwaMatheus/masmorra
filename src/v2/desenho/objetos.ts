@@ -1199,6 +1199,220 @@ const cova: Desenhista = (p, w, h) => {
   ctx.stroke();
 };
 
+/** Balcão de taverna: prancha comprida de madeira com frisos e canecas. */
+const balcao: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  retArred(ctx, -w * 0.48, -h * 0.42, w * 0.96, h * 0.84, Math.min(w, h) * 0.12);
+  encher(p, p.e.preenchimentoEscuro);
+  ctx.beginPath();
+  linha(ctx, -w * 0.42, -h * 0.12, w * 0.42, -h * 0.12);
+  linha(ctx, -w * 0.42, h * 0.16, w * 0.42, h * 0.16);
+  riscar(p, p.e.espDetalhe);
+  // Duas canecas sobre o balcão
+  for (const mx of [-w * 0.22, w * 0.24]) {
+    ctx.beginPath();
+    circ(ctx, mx, 0, Math.min(w, h) * 0.11);
+    encher(p, p.e.preenchimento);
+  }
+};
+
+/** Fogão de pedra/ferro com chapas e brasa. */
+const fogao: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  ctx.rect(-w * 0.44, -h * 0.42, w * 0.88, h * 0.84);
+  encher(p, p.e.preenchimentoEscuro);
+  for (const bx of [-w * 0.2, w * 0.2]) {
+    ctx.beginPath();
+    circ(ctx, bx, -h * 0.04, Math.min(w, h) * 0.16);
+    encher(p, p.e.abismo);
+  }
+  ctx.beginPath();
+  circ(ctx, -w * 0.2, -h * 0.04, Math.min(w, h) * 0.07);
+  ctx.fillStyle = p.e.luzFogo;
+  ctx.fill();
+};
+
+/** Banco comprido de madeira. */
+const banco: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  retArred(ctx, -w * 0.46, -h * 0.26, w * 0.92, h * 0.52, Math.min(w, h) * 0.1);
+  encher(p, p.e.preenchimento);
+  ctx.beginPath();
+  linha(ctx, -w * 0.34, -h * 0.24, -w * 0.34, h * 0.24);
+  linha(ctx, w * 0.34, -h * 0.24, w * 0.34, h * 0.24);
+  riscar(p, p.e.espDetalhe);
+};
+
+/** Tonel grande deitado com aros de ferro. */
+const tonel: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  retArred(ctx, -w * 0.45, -h * 0.38, w * 0.9, h * 0.76, Math.min(w, h) * 0.3);
+  encher(p, p.e.preenchimentoEscuro);
+  ctx.beginPath();
+  linha(ctx, -w * 0.24, -h * 0.37, -w * 0.24, h * 0.37);
+  linha(ctx, w * 0.24, -h * 0.37, w * 0.24, h * 0.37);
+  riscar(p, p.e.espObjeto);
+};
+
+/** Picareta de minerador (cabo diagonal + lâmina curva de ferro). */
+const picareta: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const s = Math.min(w, h);
+  ctx.beginPath();
+  linha(ctx, -s * 0.36, s * 0.36, s * 0.26, -s * 0.26);
+  riscar(p, p.e.espObjeto * 1.4);
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.08, -s * 0.42);
+  ctx.quadraticCurveTo(s * 0.24, -s * 0.24, s * 0.42, s * 0.08);
+  ctx.lineTo(s * 0.3, s * 0.12);
+  ctx.quadraticCurveTo(s * 0.15, -s * 0.15, -s * 0.12, -s * 0.3);
+  ctx.closePath();
+  encher(p, p.e.preenchimentoEscuro);
+};
+
+/** Vagoneta de mina sobre rodas com minério dentro. */
+const vagoneta: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  retArred(ctx, -w * 0.44, -h * 0.38, w * 0.88, h * 0.76, Math.min(w, h) * 0.12);
+  encher(p, p.e.preenchimentoEscuro);
+  ctx.beginPath();
+  ctx.rect(-w * 0.34, -h * 0.28, w * 0.68, h * 0.56);
+  encher(p, p.e.preenchimento);
+  // Pedras de minério dentro
+  for (const [ox, oy, or] of [[-0.14, -0.06, 0.14], [0.12, 0.06, 0.15], [0.02, -0.1, 0.11]] as const) {
+    ctx.beginPath();
+    circ(ctx, w * ox, h * oy, Math.min(w, h) * or);
+    encher(p, p.e.preenchimentoEscuro);
+  }
+};
+
+/** Aglomerado de cristais de caverna/mina. */
+const cristal: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const s = Math.min(w, h);
+  const pontas: [number, number, number, number][] = [
+    [0, -0.44, 0.2, 0.28],
+    [-0.36, 0.12, 0.18, 0.22],
+    [0.34, 0.18, 0.16, 0.22],
+  ];
+  for (const [px, py, rw, rh] of pontas) {
+    ctx.beginPath();
+    ctx.moveTo(s * px, s * py);
+    ctx.lineTo(s * (px * 0.3 + rw), s * (py * 0.3 + rh));
+    ctx.lineTo(s * (px * 0.2 - rw), s * (py * 0.2 + rh * 0.7));
+    ctx.closePath();
+    encher(p, p.e.agua);
+  }
+};
+
+/** Forja de ferreiro com pedra e braseiro. */
+const forja: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  retArred(ctx, -w * 0.46, -h * 0.44, w * 0.92, h * 0.88, Math.min(w, h) * 0.14);
+  encher(p, p.e.preenchimentoEscuro);
+  ctx.beginPath();
+  circ(ctx, 0, 0, Math.min(w, h) * 0.26);
+  ctx.fillStyle = p.e.luzFogo;
+  ctx.fill();
+  riscar(p, p.e.espDetalhe);
+};
+
+/** Bigorna de ferro. */
+const bigorna: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.44, 0);
+  ctx.lineTo(-w * 0.12, -h * 0.24);
+  ctx.lineTo(w * 0.4, -h * 0.24);
+  ctx.lineTo(w * 0.4, h * 0.24);
+  ctx.lineTo(-w * 0.12, h * 0.24);
+  ctx.closePath();
+  encher(p, p.e.preenchimentoEscuro);
+};
+
+/** Saco amarrado de grãos ou minério. */
+const saco: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const s = Math.min(w, h);
+  ctx.beginPath();
+  ctx.ellipse(0, s * 0.04, s * 0.34, s * 0.3, 0, 0, Math.PI * 2);
+  encher(p, p.e.preenchimento);
+  ctx.beginPath();
+  circ(ctx, 0, -s * 0.18, s * 0.1);
+  encher(p, p.e.preenchimentoEscuro);
+};
+
+/** Caldeirão alquímico/mágico. */
+const caldeirao: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const r = Math.min(w, h) * 0.38;
+  ctx.beginPath();
+  circ(ctx, 0, 0, r);
+  encher(p, p.e.abismo);
+  ctx.beginPath();
+  circ(ctx, 0, 0, r * 0.72);
+  ctx.fillStyle = p.e.luzMagia;
+  ctx.fill();
+  riscar(p, p.e.espDetalhe);
+};
+
+/** Círculo mágico inscrito no chão (runas + estrela). */
+const circulo_magico: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const r = Math.min(w, h) * 0.46;
+  ctx.beginPath();
+  circ(ctx, 0, 0, r);
+  ctx.fillStyle = p.e.luzMagia;
+  ctx.fill();
+  riscar(p, p.e.espObjeto);
+  ctx.beginPath();
+  circ(ctx, 0, 0, r * 0.82);
+  riscar(p, p.e.espDetalhe);
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a1 = -Math.PI / 2 + (i * Math.PI * 4) / 5;
+    const a2 = -Math.PI / 2 + ((i + 1) * Math.PI * 4) / 5;
+    linha(ctx, Math.cos(a1) * r * 0.8, Math.sin(a1) * r * 0.8, Math.cos(a2) * r * 0.8, Math.sin(a2) * r * 0.8);
+  }
+  riscar(p, p.e.espDetalhe);
+};
+
+/** Suporte de armadura / armas. */
+const armadura: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  const s = Math.min(w, h);
+  ctx.beginPath();
+  retArred(ctx, -s * 0.34, -s * 0.16, s * 0.68, s * 0.32, s * 0.12);
+  encher(p, p.e.preenchimentoEscuro);
+  ctx.beginPath();
+  circ(ctx, 0, 0, s * 0.18);
+  encher(p, p.e.preenchimento);
+};
+
+/** Bote / balsa pequena de madeira com bancos. */
+const balsa: Desenhista = (p, w, h) => {
+  const { ctx } = p;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.46, 0);
+  ctx.quadraticCurveTo(-w * 0.25, -h * 0.42, w * 0.2, -h * 0.38);
+  ctx.lineTo(w * 0.46, -h * 0.24);
+  ctx.lineTo(w * 0.46, h * 0.24);
+  ctx.lineTo(w * 0.2, h * 0.38);
+  ctx.quadraticCurveTo(-w * 0.25, h * 0.42, -w * 0.46, 0);
+  ctx.closePath();
+  encher(p, p.e.preenchimento);
+  ctx.beginPath();
+  linha(ctx, -w * 0.14, -h * 0.3, -w * 0.14, h * 0.3);
+  linha(ctx, w * 0.16, -h * 0.32, w * 0.16, h * 0.32);
+  riscar(p, p.e.espDetalhe);
+};
+
 const desconhecido: Desenhista = (p, w, h) => {
   const { ctx } = p;
   const r = Math.max(p.t * 0.18, Math.min(w, h) / 2 * 0.6);
@@ -1217,10 +1431,11 @@ export const DESENHISTAS: Readonly<Record<string, Desenhista>> = {
   arvore, arbusto, tronco, toco, pedra, rocha, fogueira, barraca, mesa, cadeira, cama, bau, barril, caixote,
   estante, lareira, altar, sarcofago, ossos, pilar, estatua, poco, fonte, carroca, mastro, leme, canhao, escada,
   alcapao, corda, entulho, tapete, vela, plantacao, cerca, lapide, tumulo, cova,
+  balcao, fogao, banco, tonel, picareta, vagoneta, cristal, forja, bigorna, saco, caldeirao, circulo_magico, armadura, balsa,
 };
 
 /** Ordem de desenho: chão primeiro (tapete, alçapão), copas por último. */
-const CAMADA: Readonly<Record<string, number>> = { tapete: 0, alcapao: 0, escada: 0, plantacao: 0, cova: 0, tumulo: 1, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
+const CAMADA: Readonly<Record<string, number>> = { tapete: 0, circulo_magico: 0, alcapao: 0, escada: 0, plantacao: 0, cova: 0, tumulo: 1, ossos: 1, entulho: 1, mastro: 4, arvore: 5 };
 
 /** Objetos pequenos: em escala pequena ganham tamanho mínimo (px) e traço reforçado para continuar legíveis. */
 const MINIMO_PX: Readonly<Record<string, number>> = { lapide: 11, fogueira: 20, ossos: 18, barril: 13, cogumelos: 12, pedra: 10, caixote: 13, corda: 12 };
