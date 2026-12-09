@@ -10,7 +10,7 @@
  * - luzes (brilho de fogueira, lareira, vela).
  * O desenho é feito por código (traço), sem tileset obrigatório.
  */
-export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio" | "cemiterio";
+export type Cenario = "masmorra" | "caverna" | "floresta" | "casa" | "vila" | "cidade" | "navio" | "cemiterio" | "estrada" | "acampamento" | "ruinas" | "templo" | "taverna" | "torre" | "pantano" | "costa" | "deserto" | "oasis" | "desfiladeiro" | "mina" | "esgoto" | "forte" | "arena";
 export declare const CENARIOS: readonly Cenario[];
 /**
  * Terreno de cada casa:
@@ -80,6 +80,16 @@ export type Luz = {
     raio: number;
     cor: "fogo" | "magia" | "dia";
 };
+export type AndarMapa = {
+    /** 0 = Térreo (T), positivo = acima (1, 2, 3…), negativo = subsolo (-1, -2, -3…). */
+    nivel: number;
+    /** Rótulo curto para UI ("T", "1", "2", "-1"…). */
+    rotulo: string;
+    /** Nome descritivo do pavimento ("Térreo", "1º Andar — Quartos", "Porão"…). */
+    nome: string;
+    /** Mapa completo daquele pavimento (mesmas dimensões, escadas alinhadas). */
+    mapa: Mapa;
+};
 export type Mapa = {
     versao: 2;
     cenario: Cenario;
@@ -93,7 +103,18 @@ export type Mapa = {
     areas: Area[];
     objetos: Objeto[];
     luzes: Luz[];
+    /** Presente quando o mapa possui camadas/pavimentos (inclui o pavimento principal). */
+    andares?: AndarMapa[];
 };
+export declare const CENARIOS_MULTI_ANDAR: readonly Cenario[];
+export type FaixaQuantidade = {
+    min: number;
+    max: number;
+};
+/** Limites mínimo e máximo de `quantidade` por cenário e tamanho; null = cenário não usa quantidade. */
+export declare const LIMITES_QUANTIDADE: Record<Cenario, Record<Tamanho, FaixaQuantidade> | null>;
+export declare function limitesQuantidade(cenario: Cenario, tamanho?: Tamanho): FaixaQuantidade | null;
+export declare function rotuloNivel(nivel: number): string;
 export declare const LIMITE_LADO_V2 = 120;
 export type Tamanho = "pequeno" | "medio" | "grande";
 export type OpcoesMapa = {
@@ -105,6 +126,8 @@ export type OpcoesMapa = {
     /** Tema livre que ajusta mobília/objetos: "cripta", "acampamento", "taverna", "pirata"… */
     tema?: string;
     secretas?: number;
+    /** Quantidade de andares/camadas (mínimo 1) para cenários multi-andar (torre, taverna, navio, masmorra). */
+    andares?: number;
 };
 /**
  * Ajustes pontuais (pacote: `ajustarMapa(mapa, acao): ResultadoAjusteV2` em `src/v2/ajustes.ts`).
