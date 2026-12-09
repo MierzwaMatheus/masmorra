@@ -127,7 +127,7 @@ export const LIMITES_QUANTIDADE: Record<Cenario, Record<Tamanho, FaixaQuantidade
   floresta: { pequeno: { min: 1, max: 3 }, medio: { min: 2, max: 4 }, grande: { min: 3, max: 6 } },
   casa: { pequeno: { min: 1, max: 6 }, medio: { min: 2, max: 9 }, grande: { min: 3, max: 12 } },
   vila: { pequeno: { min: 2, max: 10 }, medio: { min: 4, max: 16 }, grande: { min: 6, max: 22 } },
-  cidade: { pequeno: { min: 4, max: 24 }, medio: { min: 8, max: 44 }, grande: { min: 12, max: 72 } },
+  cidade: { pequeno: { min: 15, max: 90 }, medio: { min: 30, max: 140 }, grande: { min: 50, max: 210 } },
   cemiterio: { pequeno: { min: 1, max: 3 }, medio: { min: 1, max: 5 }, grande: { min: 1, max: 7 } },
   acampamento: { pequeno: { min: 2, max: 6 }, medio: { min: 3, max: 9 }, grande: { min: 4, max: 12 } },
   ruinas: { pequeno: { min: 2, max: 4 }, medio: { min: 3, max: 6 }, grande: { min: 4, max: 8 } },

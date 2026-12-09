@@ -103,6 +103,10 @@ export function App() {
   const updateConfig = (patch: Partial<StudioConfig>) => {
     setConfig((prev) => {
       const next = { ...prev, ...patch };
+      if (patch.cenario !== undefined && patch.cenario !== prev.cenario) {
+        if (patch.quantidade === undefined) next.quantidade = undefined;
+        if (patch.andares === undefined) next.andares = undefined;
+      }
       const lim = limitesQuantidade(next.cenario, next.tamanho);
       if (!lim) {
         next.quantidade = undefined;
