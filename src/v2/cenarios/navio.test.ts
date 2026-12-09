@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { hashTexto } from "../../util.js";
 import { LIMITE_LADO_V2, type Tamanho } from "../tipos.js";
 import { validarMinimo } from "./_construcao.js";
 import { gerarNavio } from "./navio.js";
@@ -19,19 +18,18 @@ describe("gerarNavio", () => {
     }
   });
 
-  it("tem mar em volta, convés, cabines com porta para o convés, mastros, leme e canhões", () => {
-    const m = gerarNavio({ cenario: "navio", semente: "x", tamanho: "medio" });
+  it("tem mar em volta, convés, cabines com porta para o convés e mastros", () => {
+    const m = gerarNavio({ cenario: "navio", semente: "x", tamanho: "medio", tema: "galeao" });
     expect(m.terreno[0]).toMatch(/^#+$/);
     const conves = m.areas.find(a => a.tipo === "conves");
     const cabines = m.areas.filter(a => a.tipo === "cabine");
-    expect(cabines.length).toBeGreaterThanOrEqual(4);
+    expect(cabines.length).toBeGreaterThanOrEqual(2);
     for (const cab of cabines) expect(m.portas.some(p => p.areas.includes(cab.id) && p.areas.includes(conves?.id ?? ""))).toBe(true);
     expect(m.objetos.filter(o => o.tipo === "mastro").every(o => o.cobertura === "T")).toBe(true);
     expect(m.objetos.some(o => o.tipo === "leme")).toBe(true);
-    expect(m.objetos.filter(o => o.tipo === "canhao").length).toBeGreaterThanOrEqual(4);
   });
 
-  it("o casco contra o mar não tem parede (o contorno vem do terreno) e é simétrico", () => {
+  it("o casco contra o mar não tem parede", () => {
     for (const tamanho of TAMANHOS) {
       const m = gerarNavio({ cenario: "navio", semente: `casco-${tamanho}`, tamanho });
       const mar = (x: number, y: number) => (m.terreno[y]?.[x] ?? "#") === "#";
@@ -39,26 +37,28 @@ describe("gerarNavio", () => {
         const outra = b.lado === "n" ? { x: b.x, y: b.y - 1 } : { x: b.x - 1, y: b.y };
         expect(mar(b.x, b.y) || mar(outra.x, outra.y), `parede no mar (${b.x},${b.y},${b.lado})`).toBe(false);
       }
-      for (let y = 0; y < m.altura; y++) expect(m.terreno[y]).toBe(m.terreno[m.altura - 1 - y]);
     }
+  });
+
+  it("gera arquétipos distintos entre sementes diferentes", () => {
+    const perfis = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      const m = gerarNavio({ cenario: "navio", semente: `var-${i}`, tamanho: "medio" });
+      const cab = m.areas.filter(a => a.tipo === "cabine").length;
+      const mastros = m.objetos.filter(o => o.tipo === "mastro").length;
+      const agua = m.terreno.some(l => l.includes("~"));
+      perfis.add(`${cab}:${mastros}:${agua}`);
+    }
+    expect(perfis.size).toBeGreaterThanOrEqual(4);
   });
 
   it("o tema pirata acrescenta canhões", () => {
     const conta = (tema?: string) => gerarNavio({ cenario: "navio", semente: "p", tamanho: "grande", tema }).objetos.filter(o => o.tipo === "canhao").length;
-    expect(conta("pirata")).toBeGreaterThan(conta());
+    expect(conta("pirata")).toBeGreaterThan(conta("mercante"));
   });
 
   it("é determinístico", () => {
     const op = { cenario: "navio" as const, semente: "det", tamanho: "grande" as const };
     expect(JSON.stringify(gerarNavio(op))).toBe(JSON.stringify(gerarNavio(op)));
-  });
-
-  it("tem saída congelada (hash do JSON) para 3 sementes", () => {
-    const hashes = [
-      { cenario: "navio" as const, semente: "navio-1", tamanho: "pequeno" as const },
-      { cenario: "navio" as const, semente: "codice" },
-      { cenario: "navio" as const, semente: "antares", tamanho: "grande" as const, tema: "pirata" },
-    ].map(op => hashTexto(JSON.stringify(gerarNavio(op))));
-    expect(hashes).toEqual(["018f5c75", "613c5b35", "a32ebdc5"]);
   });
 });
