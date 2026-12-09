@@ -14,6 +14,8 @@ export type OpcoesTraco = {
   escurecerAreas?: Set<string>;
   /** Desenha a marca "S" nas portas secretas (padrão false: viram parede comum). */
   mostrarSecretas?: boolean;
+  /** Desenha números e nomes das áreas no mapa (Chave do Mestre / DM Key, padrão false). */
+  mostrarAreas?: boolean;
 };
 
 export function tamanhoEmPixelsV2(mapa: Mapa, tamanhoCasa: number): { largura: number; altura: number } {
@@ -832,6 +834,95 @@ function veu(c: Cena, ids: Set<string>): void {
   ctx.restore();
 }
 
+/** Ponto interno seguro para ancorar o rótulo de uma área (em unidades de casa). */
+function pontoRotuloArea(mapa: Mapa, area: Area): { x: number; y: number } | null {
+  const base = area.casas.filter((p) => andavel(mapa, p.x, p.y));
+  const lista = base.length ? base : area.casas;
+  if (!lista.length) return null;
+  const cx = lista.reduce((s, p) => s + p.x + 0.5, 0) / lista.length;
+  const cy = lista.reduce((s, p) => s + p.y + 0.5, 0) / lista.length;
+  const tx = Math.floor(cx);
+  const ty = Math.floor(cy);
+  if (lista.some((p) => p.x === tx && p.y === ty)) return { x: cx, y: cy };
+  let melhor = lista[0]!;
+  let melhorD = Infinity;
+  for (const p of lista) {
+    const d = (p.x + 0.5 - cx) ** 2 + (p.y + 0.5 - cy) ** 2;
+    if (d < melhorD) { melhorD = d; melhor = p; }
+  }
+  return { x: melhor.x + 0.5, y: melhor.y + 0.5 };
+}
+
+/** Rótulos numerados das áreas (Chave do Mestre / DM Key). */
+function rotulosAreas(c: Cena): void {
+  const { ctx, mapa, t, e } = c;
+  if (!mapa.areas.length) return;
+  // Ignora áreas agrupadoras (mãe cujas casas são compartilhadas com filhas) para evitar sobreposição.
+  const agrupadoras = new Set<string>();
+  const porCasa = new Map<string, Area[]>();
+  for (const a of mapa.areas) {
+    for (const p of a.casas) {
+      const k = `${p.x},${p.y}`;
+      const arr = porCasa.get(k) ?? [];
+      arr.push(a);
+      porCasa.set(k, arr);
+    }
+  }
+  for (const lista of porCasa.values()) {
+    for (const a of lista) {
+      if (a.pai && lista.some((o) => o.id === a.pai)) agrupadoras.add(a.pai);
+    }
+  }
+
+  const visiveis = mapa.areas.filter((a) => !agrupadoras.has(a.id));
+  if (!visiveis.length) return;
+
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+
+  const raio = Math.max(8, t * 0.3);
+  const numPx = Math.max(10, Math.round(t * 0.34));
+  const nomePx = Math.max(9, Math.round(t * 0.27));
+
+  visiveis.forEach((area, idx) => {
+    const pt = pontoRotuloArea(mapa, area);
+    if (!pt) return;
+    const x = pt.x * t;
+    const y = pt.y * t;
+    const numero = String(idx + 1);
+
+    // Selo circular numerado
+    ctx.beginPath();
+    ctx.arc(x, y, raio, 0, Math.PI * 2);
+    ctx.fillStyle = comAlfa(e.chao, 0.92);
+    ctx.fill();
+    ctx.strokeStyle = e.tinta;
+    ctx.lineWidth = Math.max(1.2, t * 0.05);
+    ctx.stroke();
+
+    ctx.font = `bold ${numPx}px ${e.fonte}`;
+    ctx.fillStyle = e.tinta;
+    ctx.fillText(numero, x, y + t * 0.02);
+
+    // Nome da área abaixo do selo (quando cabe minimamente)
+    const nome = area.nome.trim();
+    if (nome && area.casas.length >= 2) {
+      const curto = nome.length > 22 ? `${nome.slice(0, 21)}…` : nome;
+      const ny = y + raio + nomePx * 0.72;
+      ctx.font = `600 ${nomePx}px ${e.fonte}`;
+      ctx.strokeStyle = comAlfa(e.chao, 0.92);
+      ctx.lineWidth = Math.max(2.5, t * 0.11);
+      ctx.strokeText(curto, x, ny);
+      ctx.fillStyle = e.tinta;
+      ctx.fillText(curto, x, ny);
+    }
+  });
+
+  ctx.restore();
+}
+
 /** Distância (casas) do ponto até a borda andável mais próxima na vertical: meia boca do navio no mastro. */
 function alcanceTransversal(mapa: Mapa, pos: { x: number; y: number }): number {
   const x = Math.floor(pos.x);
@@ -906,6 +997,7 @@ export function desenharMapa(ctx: CanvasRenderingContext2D, mapa: Mapa, opcoes: 
   const muros = [...mapa.paredes.filter((b) => !chavesPorta.has(chaveBorda(b))), ...secretas];
   paredes(c, muros);
   portas(c, mapa.portas, mostrarSecretas);
+  if (opcoes.mostrarAreas) rotulosAreas(c);
   veu(c, opcoes.escurecerAreas ?? new Set());
   ctx.restore();
 }

@@ -97,6 +97,16 @@ describe("desenharMapa", () => {
     expect(cadeias[0]).toEqual([{ x: 3, y: 1 }, { x: 3, y: 2 }, { x: 3, y: 3 }]);
   });
 
+  it("desenha números e nomes das áreas apenas quando mostrarAreas está ativo", () => {
+    const textos = (cs: Chamada[]) => cs.filter((c) => c.nome === "fillText").map((c) => c.args[0]);
+    expect(textos(desenhar(mapaPequeno()))).not.toContain("1");
+    const comAreas = textos(desenhar(mapaPequeno(), { mostrarAreas: true }));
+    expect(comAreas).toContain("1");
+    expect(comAreas).toContain("2");
+    expect(comAreas).toContain("A");
+    expect(comAreas).toContain("B");
+  });
+
   it("objeto de tipo desconhecido vira círculo com a inicial e não quebra", () => {
     const estranho: Objeto = { id: "x", tipo: "orbe", pos: { x: 2, y: 2 }, tamanho: { w: 1, h: 1 }, rotacao: 33, area: "a", variacao: 0.5 };
     const cs = desenhar(mapaPequeno({ objetos: [estranho] }));
