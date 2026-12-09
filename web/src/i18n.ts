@@ -1,4 +1,4 @@
-import type { Cenario, Porta, Tamanho, Terreno } from "masmorra/v2";
+import type { Cenario, Luz, Porta, Tamanho, Terreno } from "masmorra/v2";
 
 export type Lang = "pt" | "en";
 
@@ -87,6 +87,8 @@ export const SCENARIO_GROUPS: Record<Cenario, Exclude<ScenarioGroup, "all">> = {
 
 export const TERRAIN_TYPES: Terreno[] = [".", "=", "~", "W", "D", "C", "#"];
 export const DOOR_TYPES: Porta["tipo"][] = ["porta", "arco", "portao", "secreta", "escada"];
+export const LIGHT_COLORS: Luz["cor"][] = ["fogo", "magia", "dia"];
+export const LIGHT_RADII: number[] = [2.5, 4, 6];
 
 type Dict = {
   subtitle: string;
@@ -94,6 +96,26 @@ type Dict = {
   linkCopied: string;
   exportPng: string;
   exportJson: string;
+  importJson: string;
+  importedBadge: string;
+  backToGenerator: string;
+  importSuccess: string;
+  favoriteAdd: string;
+  favoriteRemove: string;
+  favoriteSaved: string;
+  favoriteRemoved: string;
+  storageFull: string;
+  tabAreas: string;
+  tabSaved: string;
+  favoritesTitle: string;
+  recentsTitle: string;
+  noFavorites: string;
+  noRecents: string;
+  clearRecents: string;
+  editedTag: string;
+  showAreas: string;
+  areasHint: string;
+  noAreas: string;
   scenario: string;
   size: string;
   quantity: string;
@@ -119,6 +141,13 @@ type Dict = {
   toolObject: string;
   toolTerrain: string;
   toolDoor: string;
+  toolWall: string;
+  toolLight: string;
+  wallHint: string;
+  lightHint: string;
+  lightRadiusLabel: string;
+  lightColors: Record<Luz["cor"], string>;
+  spacePanHint: string;
   rotate: string;
   undo: string;
   resetEdits: string;
@@ -155,6 +184,26 @@ export const I18N: Record<Lang, Dict> = {
     linkCopied: "Link copiado!",
     exportPng: "PNG",
     exportJson: "JSON",
+    importJson: "Importar",
+    importedBadge: "JSON importado",
+    backToGenerator: "Voltar ao gerador",
+    importSuccess: "Mapa importado!",
+    favoriteAdd: "Favoritar",
+    favoriteRemove: "Remover favorito",
+    favoriteSaved: "Salvo nos favoritos!",
+    favoriteRemoved: "Removido dos favoritos.",
+    storageFull: "Armazenamento do navegador cheio.",
+    tabAreas: "Áreas",
+    tabSaved: "Salvos",
+    favoritesTitle: "Favoritos",
+    recentsTitle: "Recentes",
+    noFavorites: "Nenhum mapa favoritado ainda.",
+    noRecents: "Nenhum mapa recente ainda.",
+    clearRecents: "Limpar",
+    editedTag: "editado",
+    showAreas: "Nomes no mapa (DM Key)",
+    areasHint: "Clique na área para focar; use o lápis para renomear.",
+    noAreas: "Nenhuma área neste andar.",
     scenario: "Cenário",
     size: "Tamanho",
     quantity: "Quantidade",
@@ -180,6 +229,17 @@ export const I18N: Record<Lang, Dict> = {
     toolObject: "Objeto",
     toolTerrain: "Terreno",
     toolDoor: "Porta",
+    toolWall: "Parede",
+    toolLight: "Luz",
+    wallHint: "Clique na borda entre casas para desenhar ou apagar parede.",
+    lightHint: "Clique para colocar luz; clique perto de uma luz para remover.",
+    lightRadiusLabel: "Raio",
+    lightColors: {
+      fogo: "Tocha / Fogo",
+      magia: "Brilho mágico",
+      dia: "Luz do dia",
+    },
+    spacePanHint: "Segure Espaço para mover · 1–7 ferramentas · Ctrl+Z desfaz",
     rotate: "Girar (R)",
     undo: "Desfazer",
     resetEdits: "Restaurar",
@@ -320,6 +380,26 @@ export const I18N: Record<Lang, Dict> = {
     linkCopied: "Link copied!",
     exportPng: "PNG",
     exportJson: "JSON",
+    importJson: "Import",
+    importedBadge: "Imported JSON",
+    backToGenerator: "Back to generator",
+    importSuccess: "Map imported!",
+    favoriteAdd: "Favorite",
+    favoriteRemove: "Remove favorite",
+    favoriteSaved: "Saved to favorites!",
+    favoriteRemoved: "Removed from favorites.",
+    storageFull: "Browser storage is full.",
+    tabAreas: "Areas",
+    tabSaved: "Saved",
+    favoritesTitle: "Favorites",
+    recentsTitle: "Recents",
+    noFavorites: "No favorite maps yet.",
+    noRecents: "No recent maps yet.",
+    clearRecents: "Clear",
+    editedTag: "edited",
+    showAreas: "Area labels (DM Key)",
+    areasHint: "Click an area to focus; use the pencil to rename.",
+    noAreas: "No areas on this floor.",
     scenario: "Scenario",
     size: "Size",
     quantity: "Count",
@@ -345,6 +425,17 @@ export const I18N: Record<Lang, Dict> = {
     toolObject: "Object",
     toolTerrain: "Terrain",
     toolDoor: "Door",
+    toolWall: "Wall",
+    toolLight: "Light",
+    wallHint: "Click a tile edge to draw or erase a wall.",
+    lightHint: "Click to place light; click near an existing light to remove it.",
+    lightRadiusLabel: "Radius",
+    lightColors: {
+      fogo: "Torch / Fire",
+      magia: "Magic glow",
+      dia: "Daylight",
+    },
+    spacePanHint: "Hold Space to pan · 1–7 tools · Ctrl+Z undo",
     rotate: "Rotate (R)",
     undo: "Undo",
     resetEdits: "Reset",

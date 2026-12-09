@@ -14,6 +14,7 @@ export type StudioConfig = {
   estilo: StyleId;
   grade: boolean;
   mostrarSecretas: boolean;
+  mostrarAreas: boolean;
 };
 
 const WORDS_A_PT = ["cinza", "rubro", "ouro", "musgo", "ferro", "bruma", "noite", "pedra", "cedro", "sal"];
@@ -101,8 +102,9 @@ export function readConfigFromUrl(lang: Lang): StudioConfig {
   const estilo: StyleId = rawStyle === "noturno" || rawStyle === "nocturnal" ? "noturno" : "caderno";
   const grade = params.get("grade") !== "0";
   const mostrarSecretas = params.get("verSecretas") === "1";
+  const mostrarAreas = params.get("verAreas") === "1";
 
-  return { cenario, tamanho, semente, quantidade, andares, tema, secretas, estilo, grade, mostrarSecretas };
+  return { cenario, tamanho, semente, quantidade, andares, tema, secretas, estilo, grade, mostrarSecretas, mostrarAreas };
 }
 
 export function writeConfigToUrl(config: StudioConfig, lang: Lang): string {
@@ -117,6 +119,7 @@ export function writeConfigToUrl(config: StudioConfig, lang: Lang): string {
   if (config.estilo !== "caderno") params.set("estilo", config.estilo);
   if (!config.grade) params.set("grade", "0");
   if (config.mostrarSecretas) params.set("verSecretas", "1");
+  if (config.mostrarAreas) params.set("verAreas", "1");
   params.set("lang", lang);
 
   const query = params.toString();
