@@ -978,3 +978,46 @@ body,
   font-weight: 600;
   color: var(--vermilion);
 }
+
+
+/* Evita sobreposição da barra superior e da toolbar com drawer/zoom em viewports médios (821–1320px) */
+@media (max-width: 1320px) and (min-width: 821px) {
+  .brand-badge {
+    display: none;
+  }
+
+  .top-brand-bar {
+    gap: 6px;
+    padding: 6px 10px;
+    max-width: calc(100vw - 360px);
+  }
+
+  .top-brand-bar .btn-label-desktop {
+    display: none;
+  }
+
+  .edit-dock {
+    left: calc(50% - 80px);
+    max-width: calc(100vw - 260px);
+  }
+
+  .edit-toolbar {
+    gap: 2px;
+    padding: 4px 6px;
+  }
+
+  .tool-btn {
+    padding: 6px 7px;
+    font-size: 0.76rem;
+    gap: 4px;
+  }
+
+  .kbd-hint {
+    display: none;
+  }
+
+  .zoom-controls {
+    top: 72px;
+    bottom: auto;
+  }
+}
