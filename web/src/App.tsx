@@ -1,13 +1,34 @@
-import { Copy, Download, FileJson, Layers, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
-import { ajustarMapa, gerarMapa, limitesQuantidade, type AcaoAjuste, type Mapa, type Porta, type Terreno } from "masmorra/v2";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { doorAtEdge, leafAreaAt, objectNearPoint } from "./canvasInteraction";
+import { Copy, Download, FileJson, Layers, Maximize2, Star, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ajustarMapa, gerarMapa, limitesQuantidade, type AcaoAjuste, type Area, type Luz, type Mapa, type Porta, type Terreno } from "masmorra/v2";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { areaCenter, doorAtEdge, leafAreaAt, lightNearPoint, objectNearPoint, wallAtEdge } from "./canvasInteraction";
 import { DraftingDrawer } from "./components/DraftingDrawer";
 import { EditToolbar } from "./components/EditToolbar";
 import { MapViewport, type EditTool, type MapClickPayload } from "./components/MapViewport";
 import { MobileSheet } from "./components/MobileSheet";
 import { I18N, type Lang } from "./i18n";
+import {
+  clearRecents,
+  configEntryId,
+  loadFavorites,
+  loadRecents,
+  pushRecent,
+  removeFavorite,
+  saveFavorite,
+  validateImportedJson,
+  type SavedMapEntry,
+} from "./storage";
 import { initialLang, randomSeed, readConfigFromUrl, writeConfigToUrl, type StudioConfig } from "./urlState";
+
+const TOOL_BY_KEY: Record<string, EditTool> = {
+  "1": "pan",
+  "2": "rename",
+  "3": "object",
+  "4": "terrain",
+  "5": "door",
+  "6": "wall",
+  "7": "light",
+};
 
 function generateFromConfig(config: StudioConfig): Mapa {
   return gerarMapa({
@@ -21,32 +42,57 @@ function generateFromConfig(config: StudioConfig): Mapa {
   });
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target.isContentEditable
+  );
+}
+
 export function App() {
   const [lang, setLang] = useState<Lang>(() => initialLang());
   const [config, setConfig] = useState<StudioConfig>(() => readConfigFromUrl(initialLang()));
-  const baseMapa = useMemo(() => generateFromConfig(config), [
-    config.cenario,
-    config.semente,
-    config.tamanho,
-    config.quantidade,
-    config.andares,
-    config.tema,
-    config.secretas,
-  ]);
+  const [importedMapa, setImportedMapa] = useState<Mapa | null>(null);
+  const generatedMapa = useMemo(
+    () => generateFromConfig(config),
+    [
+      config.cenario,
+      config.semente,
+      config.tamanho,
+      config.quantidade,
+      config.andares,
+      config.tema,
+      config.secretas,
+    ],
+  );
+  const baseMapa = importedMapa ?? generatedMapa;
+
   const [activeNivel, setActiveNivel] = useState<number>(0);
   const [editedByNivel, setEditedByNivel] = useState<Record<number, Mapa>>({});
   const [historyByNivel, setHistoryByNivel] = useState<Record<number, Mapa[]>>({});
   const [tool, setTool] = useState<EditTool>("pan");
+  const [spacePan, setSpacePan] = useState(false);
   const [objectType, setObjectType] = useState<string>("mesa");
   const [objectRotation, setObjectRotation] = useState<number>(0);
   const [terrainType, setTerrainType] = useState<Terreno>(".");
   const [doorType, setDoorType] = useState<Porta["tipo"]>("porta");
+  const [lightColor, setLightColor] = useState<Luz["cor"]>("fogo");
+  const [lightRadius, setLightRadius] = useState<number>(4);
   const [renaming, setRenaming] = useState<{ areaId: string; name: string } | null>(null);
+  const [highlightedAreaId, setHighlightedAreaId] = useState<string | null>(null);
+  const [focusSignal, setFocusSignal] = useState({ seq: 0, x: 0, y: 0 });
   const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(null);
   const [scale, setScale] = useState(1);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [zoomSignal, setZoomSignal] = useState({ seq: 0, factor: 1 });
+  const [favorites, setFavorites] = useState<SavedMapEntry[]>(() => loadFavorites());
+  const [recents, setRecents] = useState<SavedMapEntry[]>(() => loadRecents());
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const andares = baseMapa.andares ?? null;
   const activeAndar = andares
@@ -58,12 +104,34 @@ export function App() {
   const currentBaseMapa = activeAndar ? activeAndar.mapa : baseMapa;
   const mapa = editedByNivel[currentNivel] ?? currentBaseMapa;
   const history = historyByNivel[currentNivel] ?? [];
+  const hasAnyEdits = Object.keys(editedByNivel).length > 0;
   const t = I18N[lang];
+
+  const currentEntryId = configEntryId(config, Boolean(importedMapa));
+  const isCurrentFavorite = favorites.some((f) => f.id === currentEntryId);
+
+  /** Monta o Mapa completo para exportar/salvar, preservando edições de todos os andares. */
+  const buildFullMapaSnapshot = useCallback((): Mapa => {
+    if (!andares) return mapa;
+    const updatedAndares = andares.map((andar) => ({
+      ...andar,
+      mapa: editedByNivel[andar.nivel] ?? andar.mapa,
+    }));
+    const rootFloor =
+      updatedAndares.find((a) => a.nivel === 0)?.mapa ??
+      updatedAndares[0]?.mapa ??
+      mapa;
+    return {
+      ...rootFloor,
+      andares: updatedAndares,
+    };
+  }, [andares, editedByNivel, mapa]);
 
   useEffect(() => {
     setEditedByNivel({});
     setHistoryByNivel({});
     setRenaming(null);
+    setHighlightedAreaId(null);
     if (baseMapa.andares && baseMapa.andares.length > 0) {
       const def = baseMapa.andares.find((a) => a.nivel === 0) ?? baseMapa.andares[0]!;
       setActiveNivel(def.nivel);
@@ -81,26 +149,122 @@ export function App() {
     document.title = `Masmorra — ${t.subtitle}`;
   }, [lang, t.subtitle]);
 
+  // Registra mapa atual nos recentes (debounced para evitar spam enquanto digita semente/tema)
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (tool !== "object") return;
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === "r" || e.key === "R") {
-        setObjectRotation((r) => (r + 90) % 360);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [tool]);
+    const timer = window.setTimeout(() => {
+      const entry: SavedMapEntry = {
+        id: configEntryId(config, Boolean(importedMapa)),
+        name: `${t.scenarios[config.cenario]} · ${config.semente || "mapa"}`,
+        cenario: config.cenario,
+        semente: config.semente || "mapa",
+        tamanho: config.tamanho,
+        config,
+        ...(importedMapa ? { mapa: importedMapa } : {}),
+        savedAt: Date.now(),
+      };
+      setRecents(pushRecent(entry));
+    }, 600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    config.cenario,
+    config.semente,
+    config.tamanho,
+    config.quantidade,
+    config.andares,
+    config.tema,
+    config.secretas,
+    importedMapa,
+  ]);
 
-  const showToast = (text: string, error = false) => {
+  const showToast = useCallback((text: string, error = false) => {
     setToast({ text, error });
     window.setTimeout(() => {
       setToast((curr) => (curr?.text === text ? null : curr));
     }, 2400);
-  };
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    setHistoryByNivel((h) => {
+      const list = h[currentNivel] ?? [];
+      if (list.length === 0) return h;
+      const prev = list[list.length - 1]!;
+      setEditedByNivel((e) => {
+        const next = { ...e };
+        if (list.length === 1) delete next[currentNivel];
+        else next[currentNivel] = prev;
+        return next;
+      });
+      return { ...h, [currentNivel]: list.slice(0, -1) };
+    });
+  }, [currentNivel]);
+
+  // Atalhos globais de teclado: Ctrl+Z, segurar Espaço para pan, 1-7 ferramentas, R gira objeto, Esc fecha renomear
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setRenaming(null);
+        return;
+      }
+
+      if (isEditableTarget(e.target)) return;
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        handleUndo();
+        return;
+      }
+
+      if (e.code === "Space" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setSpacePan(true);
+        return;
+      }
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const mapped = TOOL_BY_KEY[e.key];
+        if (mapped) {
+          e.preventDefault();
+          setTool(mapped);
+          return;
+        }
+        if (tool === "object" && (e.key === "r" || e.key === "R")) {
+          setObjectRotation((r) => (r + 90) % 360);
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space") setSpacePan(false);
+    };
+
+    const onBlur = () => setSpacePan(false);
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [tool, handleUndo]);
 
   const updateConfig = (patch: Partial<StudioConfig>) => {
+    // Mudar parâmetros de geração sai do modo JSON importado
+    const genKeys: (keyof StudioConfig)[] = [
+      "cenario",
+      "tamanho",
+      "semente",
+      "quantidade",
+      "andares",
+      "tema",
+      "secretas",
+    ];
+    if (importedMapa && genKeys.some((k) => patch[k] !== undefined)) {
+      setImportedMapa(null);
+    }
+
     setConfig((prev) => {
       const next = { ...prev, ...patch };
       if (patch.cenario !== undefined && patch.cenario !== prev.cenario) {
@@ -118,6 +282,7 @@ export function App() {
   };
 
   const handleReroll = () => {
+    setImportedMapa(null);
     updateConfig({ semente: randomSeed(lang) });
   };
 
@@ -173,6 +338,30 @@ export function App() {
       } else {
         applyAdjustment({ acao: "colocar_porta", borda: payload.borda, tipo: doorType });
       }
+      return;
+    }
+
+    if (tool === "wall" && payload.borda) {
+      if (wallAtEdge(mapa, payload.borda)) {
+        applyAdjustment({ acao: "remover_parede", borda: payload.borda });
+      } else {
+        applyAdjustment({ acao: "colocar_parede", borda: payload.borda });
+      }
+      return;
+    }
+
+    if (tool === "light") {
+      const existing = lightNearPoint(mapa, payload.fx, payload.fy);
+      if (existing) {
+        applyAdjustment({ acao: "remover_luz", indice: existing.index });
+      } else {
+        applyAdjustment({
+          acao: "adicionar_luz",
+          pos: { x: payload.tileX + 0.5, y: payload.tileY + 0.5 },
+          raio: lightRadius,
+          cor: lightColor,
+        });
+      }
     }
   };
 
@@ -186,18 +375,6 @@ export function App() {
     }
   };
 
-  const handleUndo = () => {
-    if (history.length === 0) return;
-    const prev = history[history.length - 1];
-    setHistoryByNivel((h) => ({ ...h, [currentNivel]: (h[currentNivel] ?? []).slice(0, -1) }));
-    setEditedByNivel((e) => {
-      const next = { ...e };
-      if (history.length === 1) delete next[currentNivel];
-      else next[currentNivel] = prev;
-      return next;
-    });
-  };
-
   const handleResetEdits = () => {
     setHistoryByNivel((h) => ({ ...h, [currentNivel]: [] }));
     setEditedByNivel((e) => {
@@ -206,6 +383,76 @@ export function App() {
       return next;
     });
     setRenaming(null);
+  };
+
+  const handleFocusArea = (area: Area) => {
+    const center = areaCenter(area);
+    if (!center) return;
+    setHighlightedAreaId(area.id);
+    setFocusSignal((s) => ({ seq: s.seq + 1, x: center.x, y: center.y }));
+  };
+
+  const handleToggleFavorite = () => {
+    if (isCurrentFavorite) {
+      setFavorites(removeFavorite(currentEntryId));
+      showToast(t.favoriteRemoved);
+      return;
+    }
+    const snapshot = hasAnyEdits || importedMapa ? buildFullMapaSnapshot() : undefined;
+    const entry: SavedMapEntry = {
+      id: currentEntryId,
+      name: `${t.scenarios[config.cenario]} · ${config.semente || "mapa"}`,
+      cenario: config.cenario,
+      semente: config.semente || "mapa",
+      tamanho: config.tamanho,
+      config,
+      ...(snapshot ? { mapa: snapshot } : {}),
+      savedAt: Date.now(),
+    };
+    const res = saveFavorite(entry);
+    setFavorites(res.items);
+    showToast(res.ok ? t.favoriteSaved : t.storageFull, !res.ok);
+  };
+
+  const handleOpenSaved = (entry: SavedMapEntry) => {
+    setConfig((prev) => ({
+      ...prev,
+      ...entry.config,
+      estilo: prev.estilo,
+      grade: prev.grade,
+      mostrarAreas: prev.mostrarAreas,
+    }));
+    setImportedMapa(entry.mapa ?? null);
+  };
+
+  const handleImportJsonClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleImportJsonFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed: unknown = JSON.parse(text);
+      const result = validateImportedJson(parsed);
+      if ("error" in result) {
+        showToast(result.error, true);
+        return;
+      }
+      const loaded = result.mapa;
+      setConfig((prev) => ({
+        ...prev,
+        cenario: loaded.cenario,
+        semente: loaded.semente || prev.semente,
+        andares: loaded.andares ? loaded.andares.length : undefined,
+      }));
+      setImportedMapa(loaded);
+      showToast(t.importSuccess);
+    } catch {
+      showToast("Arquivo JSON inválido.", true);
+    }
   };
 
   const handleCopyLink = async () => {
@@ -234,7 +481,8 @@ export function App() {
   };
 
   const handleDownloadJson = () => {
-    const blob = new Blob([JSON.stringify(mapa, null, 2)], { type: "application/json" });
+    const payload = buildFullMapaSnapshot();
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -245,14 +493,28 @@ export function App() {
 
   return (
     <main className={`studio ${config.estilo === "noturno" ? "is-nocturnal" : ""}`}>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        style={{ display: "none" }}
+        onChange={(e) => void handleImportJsonFile(e)}
+      />
+
       <MapViewport
         mapa={mapa}
         estilo={config.estilo}
         grade={config.grade}
         mostrarSecretas={config.mostrarSecretas}
+        mostrarAreas={config.mostrarAreas}
         tool={tool}
+        spacePan={spacePan}
         objectType={objectType}
         objectRotation={objectRotation}
+        lightColor={lightColor}
+        lightRadius={lightRadius}
+        highlightedAreaId={highlightedAreaId}
+        focusSignal={focusSignal}
         fitTrigger={fitTrigger}
         zoomDeltaSignal={zoomSignal}
         onScaleChange={setScale}
@@ -285,6 +547,15 @@ export function App() {
         </div>
 
         <div className="bar-actions">
+          <button
+            type="button"
+            className={`btn btn-icon ${isCurrentFavorite ? "is-fav" : ""}`}
+            onClick={handleToggleFavorite}
+            title={isCurrentFavorite ? t.favoriteRemove : t.favoriteAdd}
+            aria-label={isCurrentFavorite ? t.favoriteRemove : t.favoriteAdd}
+          >
+            <Star size={14} fill={isCurrentFavorite ? "currentColor" : "none"} />
+          </button>
           <button type="button" className="btn" onClick={() => void handleCopyLink()} title={t.shareLink}>
             <Copy size={14} />
             <span className="btn-label-desktop">{t.shareLink}</span>
@@ -297,8 +568,27 @@ export function App() {
             <FileJson size={14} />
             <span className="btn-label-desktop">{t.exportJson}</span>
           </button>
+          <button type="button" className="btn" onClick={handleImportJsonClick} title={t.importJson}>
+            <Upload size={14} />
+            <span className="btn-label-desktop">{t.importJson}</span>
+          </button>
         </div>
       </header>
+
+      {importedMapa && (
+        <div className="paper-card imported-pill">
+          <span>{t.importedBadge}</span>
+          <button
+            type="button"
+            className="btn btn-icon"
+            onClick={() => setImportedMapa(null)}
+            title={t.backToGenerator}
+            aria-label={t.backToGenerator}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {/* Inline area rename popover */}
       {renaming && (
@@ -342,6 +632,7 @@ export function App() {
                 onClick={() => {
                   setActiveNivel(andar.nivel);
                   setRenaming(null);
+                  setHighlightedAreaId(null);
                 }}
                 title={andar.nome}
               >
@@ -360,6 +651,20 @@ export function App() {
         mapa={mapa}
         onChange={updateConfig}
         onReroll={handleReroll}
+        onFocusArea={handleFocusArea}
+        onHoverArea={setHighlightedAreaId}
+        onRenameArea={(area) => setRenaming({ areaId: area.id, name: area.nome })}
+        favorites={favorites}
+        recents={recents}
+        isCurrentFavorite={isCurrentFavorite}
+        onToggleFavorite={handleToggleFavorite}
+        onOpenSaved={handleOpenSaved}
+        onRemoveFavorite={(id) => {
+          setFavorites(removeFavorite(id));
+          showToast(t.favoriteRemoved);
+        }}
+        onClearRecents={() => setRecents(clearRecents())}
+        onImportJsonClick={handleImportJsonClick}
       />
 
       {/* Desktop Bottom-Left Zoom Controls */}
@@ -408,6 +713,10 @@ export function App() {
         onTerrainTypeChange={setTerrainType}
         doorType={doorType}
         onDoorTypeChange={setDoorType}
+        lightColor={lightColor}
+        onLightColorChange={setLightColor}
+        lightRadius={lightRadius}
+        onLightRadiusChange={setLightRadius}
         canUndo={history.length > 0}
         onUndo={handleUndo}
         onResetEdits={handleResetEdits}
@@ -429,12 +738,17 @@ export function App() {
         onTerrainTypeChange={setTerrainType}
         doorType={doorType}
         onDoorTypeChange={setDoorType}
+        lightColor={lightColor}
+        onLightColorChange={setLightColor}
+        lightRadius={lightRadius}
+        onLightRadiusChange={setLightRadius}
         canUndo={history.length > 0}
         onUndo={handleUndo}
         onResetEdits={handleResetEdits}
         onCopyLink={() => void handleCopyLink()}
         onDownloadPng={handleDownloadPng}
         onDownloadJson={handleDownloadJson}
+        onImportJsonClick={handleImportJsonClick}
       />
     </main>
   );

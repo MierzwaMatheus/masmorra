@@ -13,19 +13,25 @@ import {
   Home,
   Landmark,
   Mountain,
+  PenLine,
   Pickaxe,
   Shield,
+  Star,
   Sun,
   Swords,
   Tent,
   TowerControl,
+  Trash2,
   Trees,
+  Upload,
   Warehouse,
   Waves,
 } from "lucide-react";
-import { CENARIOS, CENARIOS_MULTI_ANDAR, limitesQuantidade, type Cenario, type Mapa, type Tamanho } from "masmorra/v2";
-import { useEffect, useState, type ReactNode } from "react";
+import { CENARIOS, CENARIOS_MULTI_ANDAR, limitesQuantidade, type Area, type Cenario, type Mapa, type Tamanho } from "masmorra/v2";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { displayAreas } from "../canvasInteraction";
 import { I18N, SCENARIO_GROUPS, type Lang, type ScenarioGroup } from "../i18n";
+import type { SavedMapEntry } from "../storage";
 import type { StudioConfig, StyleId } from "../urlState";
 
 const SCENARIO_ICONS: Record<Cenario, ReactNode> = {
@@ -57,19 +63,51 @@ const SCENARIO_ICONS: Record<Cenario, ReactNode> = {
 const SIZES: Tamanho[] = ["pequeno", "medio", "grande"];
 const GROUPS: ScenarioGroup[] = ["all", "structures", "wild", "underground"];
 
+type DrawerTab = "generate" | "areas" | "saved";
+
 type Props = {
   lang: Lang;
   config: StudioConfig;
   mapa: Mapa;
   onChange: (patch: Partial<StudioConfig>) => void;
   onReroll: () => void;
+  onFocusArea: (area: Area) => void;
+  onHoverArea: (areaId: string | null) => void;
+  onRenameArea: (area: Area) => void;
+  favorites: SavedMapEntry[];
+  recents: SavedMapEntry[];
+  isCurrentFavorite: boolean;
+  onToggleFavorite: () => void;
+  onOpenSaved: (entry: SavedMapEntry) => void;
+  onRemoveFavorite: (id: string) => void;
+  onClearRecents: () => void;
+  onImportJsonClick: () => void;
 };
 
-export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props) {
+export function DraftingDrawer({
+  lang,
+  config,
+  mapa,
+  onChange,
+  onReroll,
+  onFocusArea,
+  onHoverArea,
+  onRenameArea,
+  favorites,
+  recents,
+  isCurrentFavorite,
+  onToggleFavorite,
+  onOpenSaved,
+  onRemoveFavorite,
+  onClearRecents,
+  onImportJsonClick,
+}: Props) {
   const [collapsed, setCollapsed] = useState(false);
+  const [tab, setTab] = useState<DrawerTab>("generate");
   const [group, setGroup] = useState<ScenarioGroup>("all");
   const [qtyDraft, setQtyDraft] = useState<string>(config.quantidade !== undefined ? String(config.quantidade) : "");
   const t = I18N[lang];
+  const areaList = useMemo(() => displayAreas(mapa), [mapa]);
 
   const visibleScenarios =
     group === "all" ? CENARIOS : CENARIOS.filter((c) => SCENARIO_GROUPS[c] === group);
@@ -116,8 +154,40 @@ export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props
 
       {!collapsed && (
         <>
+          <div className="drawer-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "generate"}
+              className={`sheet-tab ${tab === "generate" ? "active" : ""}`}
+              onClick={() => setTab("generate")}
+            >
+              {t.tabGenerate}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "areas"}
+              className={`sheet-tab ${tab === "areas" ? "active" : ""}`}
+              onClick={() => setTab("areas")}
+            >
+              {t.tabAreas} ({areaList.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "saved"}
+              className={`sheet-tab ${tab === "saved" ? "active" : ""}`}
+              onClick={() => setTab("saved")}
+            >
+              {t.tabSaved}
+            </button>
+          </div>
+
           <div className="drawer-body">
-            <div className="field-group">
+            {tab === "generate" && (
+              <>
+                <div className="field-group">
               <span className="field-label">{t.seed}</span>
               <div className="seed-row">
                 <input
@@ -315,6 +385,14 @@ export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props
                 />
                 {t.grid}
               </label>
+              <label className="check-label">
+                <input
+                  type="checkbox"
+                  checked={config.mostrarAreas}
+                  onChange={(e) => onChange({ mostrarAreas: e.target.checked })}
+                />
+                {t.showAreas}
+              </label>
               {config.cenario === "masmorra" && (
                 <label className="check-label">
                   <input
@@ -326,6 +404,138 @@ export function DraftingDrawer({ lang, config, mapa, onChange, onReroll }: Props
                 </label>
               )}
             </div>
+              </>
+            )}
+
+            {tab === "areas" && (
+              <div className="drawer-panel-stack">
+                <label className="check-label">
+                  <input
+                    type="checkbox"
+                    checked={config.mostrarAreas}
+                    onChange={(e) => onChange({ mostrarAreas: e.target.checked })}
+                  />
+                  {t.showAreas}
+                </label>
+                <span className="palette-hint">{t.areasHint}</span>
+                {areaList.length === 0 ? (
+                  <p className="empty-note">{t.noAreas}</p>
+                ) : (
+                  <ul className="area-list" onMouseLeave={() => onHoverArea(null)}>
+                    {areaList.map(({ area, numero }) => (
+                      <li
+                        key={area.id}
+                        className="area-list-item"
+                        onMouseEnter={() => onHoverArea(area.id)}
+                      >
+                        <button
+                          type="button"
+                          className="area-focus-btn"
+                          onClick={() => onFocusArea(area)}
+                        >
+                          <span className="area-num">{numero}</span>
+                          <span className="area-name">{area.nome}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-icon area-rename-btn"
+                          onClick={() => onRenameArea(area)}
+                          title={t.toolRename}
+                          aria-label={`${t.toolRename} ${area.nome}`}
+                        >
+                          <PenLine size={13} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {tab === "saved" && (
+              <div className="drawer-panel-stack">
+                <div className="two-col">
+                  <button
+                    type="button"
+                    className={`btn ${isCurrentFavorite ? "btn-primary" : ""}`}
+                    onClick={onToggleFavorite}
+                  >
+                    <Star size={14} fill={isCurrentFavorite ? "currentColor" : "none"} />
+                    <span>{isCurrentFavorite ? t.favoriteRemove : t.favoriteAdd}</span>
+                  </button>
+                  <button type="button" className="btn" onClick={onImportJsonClick}>
+                    <Upload size={14} />
+                    <span>{t.importJson}</span>
+                  </button>
+                </div>
+
+                <div className="field-group">
+                  <span className="field-label">{t.favoritesTitle} ({favorites.length})</span>
+                  {favorites.length === 0 ? (
+                    <p className="empty-note">{t.noFavorites}</p>
+                  ) : (
+                    <ul className="saved-list">
+                      {favorites.map((item) => (
+                        <li key={item.id} className="saved-item">
+                          <button
+                            type="button"
+                            className="saved-open-btn"
+                            onClick={() => onOpenSaved(item)}
+                          >
+                            <span className="saved-title">{item.name}</span>
+                            <span className="saved-meta">
+                              {t.scenarios[item.cenario]} · {t.sizes[item.tamanho]}
+                              {item.mapa ? ` · ${t.editedTag}` : ""}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-icon"
+                            onClick={() => onRemoveFavorite(item.id)}
+                            title={t.favoriteRemove}
+                            aria-label={t.favoriteRemove}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="field-group">
+                  <div className="saved-section-head">
+                    <span className="field-label">{t.recentsTitle} ({recents.length})</span>
+                    {recents.length > 0 && (
+                      <button type="button" className="link-btn" onClick={onClearRecents}>
+                        {t.clearRecents}
+                      </button>
+                    )}
+                  </div>
+                  {recents.length === 0 ? (
+                    <p className="empty-note">{t.noRecents}</p>
+                  ) : (
+                    <ul className="saved-list">
+                      {recents.map((item) => (
+                        <li key={item.id} className="saved-item">
+                          <button
+                            type="button"
+                            className="saved-open-btn"
+                            onClick={() => onOpenSaved(item)}
+                          >
+                            <span className="saved-title">{item.name}</span>
+                            <span className="saved-meta">
+                              {t.scenarios[item.cenario]} · {t.sizes[item.tamanho]}
+                              {item.mapa ? ` · ${t.editedTag}` : ""}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="drawer-footer">

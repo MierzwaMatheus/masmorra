@@ -1,9 +1,11 @@
-import { Armchair, DoorOpen, Hand, MountainSnow, PenLine, RotateCcw, RotateCw, Undo2 } from "lucide-react";
-import type { Porta, Terreno } from "masmorra/v2";
+import { Armchair, BrickWall, DoorOpen, Flame, Hand, MountainSnow, PenLine, RotateCcw, RotateCw, Sparkles, Sun, Undo2 } from "lucide-react";
+import type { Luz, Porta, Terreno } from "masmorra/v2";
 import { useState } from "react";
 import {
   DOOR_TYPES,
   I18N,
+  LIGHT_COLORS,
+  LIGHT_RADII,
   OBJECT_CATALOG,
   TERRAIN_TYPES,
   type Lang,
@@ -28,6 +30,10 @@ type Props = {
   onTerrainTypeChange: (value: Terreno) => void;
   doorType: Porta["tipo"];
   onDoorTypeChange: (value: Porta["tipo"]) => void;
+  lightColor: Luz["cor"];
+  onLightColorChange: (value: Luz["cor"]) => void;
+  lightRadius: number;
+  onLightRadiusChange: (value: number) => void;
   canUndo: boolean;
   onUndo: () => void;
   onResetEdits: () => void;
@@ -46,6 +52,10 @@ export function EditToolbar({
   onTerrainTypeChange,
   doorType,
   onDoorTypeChange,
+  lightColor,
+  onLightColorChange,
+  lightRadius,
+  onLightRadiusChange,
   canUndo,
   onUndo,
   onResetEdits,
@@ -154,54 +164,120 @@ export function EditToolbar({
               <span className="palette-hint">{t.doorHint}</span>
             </>
           )}
+
+          {tool === "wall" && <span className="palette-hint">{t.wallHint}</span>}
+
+          {tool === "light" && (
+            <>
+              <div className="palette-top-row">
+                <div className="cat-pills">
+                  {LIGHT_COLORS.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`cat-pill light-pill ${lightColor === c ? "active" : ""}`}
+                      onClick={() => onLightColorChange(c)}
+                    >
+                      {c === "fogo" ? <Flame size={13} /> : c === "magia" ? <Sparkles size={13} /> : <Sun size={13} />}
+                      <span>{t.lightColors[c]}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="cat-pills" aria-label={t.lightRadiusLabel}>
+                  <span className="palette-hint">{t.lightRadiusLabel}:</span>
+                  {LIGHT_RADII.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      className={`cat-pill ${lightRadius === r ? "active" : ""}`}
+                      onClick={() => onLightRadiusChange(r)}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span className="palette-hint">{t.lightHint}</span>
+            </>
+          )}
         </div>
       )}
 
-      <div className="paper-card edit-toolbar" role="toolbar" aria-label={t.tabEdit}>
+      <div className="paper-card edit-toolbar" role="toolbar" aria-label={t.tabEdit} title={t.spacePanHint}>
         <button
           type="button"
           className={`tool-btn ${tool === "pan" ? "active" : ""}`}
           onClick={() => onToolChange("pan")}
+          title={`${t.toolPan} (1)`}
         >
           <Hand size={15} />
           {t.toolPan}
+          <kbd className="kbd-hint">1</kbd>
         </button>
         <button
           type="button"
           className={`tool-btn ${tool === "rename" ? "active" : ""}`}
           onClick={() => onToolChange("rename")}
+          title={`${t.toolRename} (2)`}
         >
           <PenLine size={15} />
           {t.toolRename}
+          <kbd className="kbd-hint">2</kbd>
         </button>
         <button
           type="button"
           className={`tool-btn ${tool === "object" ? "active" : ""}`}
           onClick={() => onToolChange("object")}
+          title={`${t.toolObject} (3)`}
         >
           <Armchair size={15} />
           {t.toolObject}
+          <kbd className="kbd-hint">3</kbd>
         </button>
         <button
           type="button"
           className={`tool-btn ${tool === "terrain" ? "active" : ""}`}
           onClick={() => onToolChange("terrain")}
+          title={`${t.toolTerrain} (4)`}
         >
           <MountainSnow size={15} />
           {t.toolTerrain}
+          <kbd className="kbd-hint">4</kbd>
         </button>
         <button
           type="button"
           className={`tool-btn ${tool === "door" ? "active" : ""}`}
           onClick={() => onToolChange("door")}
+          title={`${t.toolDoor} (5)`}
         >
           <DoorOpen size={15} />
           {t.toolDoor}
+          <kbd className="kbd-hint">5</kbd>
+        </button>
+        <button
+          type="button"
+          className={`tool-btn ${tool === "wall" ? "active" : ""}`}
+          onClick={() => onToolChange("wall")}
+          title={`${t.toolWall} (6)`}
+        >
+          <BrickWall size={15} />
+          {t.toolWall}
+          <kbd className="kbd-hint">6</kbd>
+        </button>
+        <button
+          type="button"
+          className={`tool-btn ${tool === "light" ? "active" : ""}`}
+          onClick={() => onToolChange("light")}
+          title={`${t.toolLight} (7)`}
+        >
+          <Flame size={15} />
+          {t.toolLight}
+          <kbd className="kbd-hint">7</kbd>
         </button>
 
         <span className="dock-divider" aria-hidden="true" />
 
-        <button type="button" className="tool-btn" disabled={!canUndo} onClick={onUndo} title={t.undo}>
+        <button type="button" className="tool-btn" disabled={!canUndo} onClick={onUndo} title={`${t.undo} (Ctrl+Z)`}>
           <Undo2 size={15} />
           {t.undo}
         </button>

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import type { Borda, Mapa } from "masmorra/v2";
+import type { Borda, Luz, Mapa } from "masmorra/v2";
 import { ESTILO_CADERNO, ESTILO_NOTURNO, desenharMapa, tamanhoEmPixelsV2 } from "masmorra/v2/desenho";
-import { doorAtEdge, leafAreaAt, nearestEdgeAt, objectNearPoint } from "../canvasInteraction";
+import { doorAtEdge, leafAreaAt, lightNearPoint, nearestEdgeAt, objectNearPoint, wallAtEdge } from "../canvasInteraction";
 import type { StyleId } from "../urlState";
 import { drawGhostObject } from "./PreviewSwatches";
 
 export const TILE_PX = 36;
 
-export type EditTool = "pan" | "rename" | "object" | "terrain" | "door";
+export type EditTool = "pan" | "rename" | "object" | "terrain" | "door" | "wall" | "light";
 
 export type MapClickPayload = {
   fx: number;
@@ -28,9 +28,15 @@ type Props = {
   estilo: StyleId;
   grade: boolean;
   mostrarSecretas: boolean;
+  mostrarAreas: boolean;
   tool: EditTool;
+  spacePan: boolean;
   objectType: string;
   objectRotation: number;
+  lightColor: Luz["cor"];
+  lightRadius: number;
+  highlightedAreaId: string | null;
+  focusSignal: { seq: number; x: number; y: number };
   fitTrigger: number;
   zoomDeltaSignal: { seq: number; factor: number };
   onScaleChange: (scale: number) => void;
@@ -43,9 +49,15 @@ export function MapViewport({
   estilo,
   grade,
   mostrarSecretas,
+  mostrarAreas,
   tool,
+  spacePan,
   objectType,
   objectRotation,
+  lightColor,
+  lightRadius,
+  highlightedAreaId,
+  focusSignal,
   fitTrigger,
   zoomDeltaSignal,
   onScaleChange,
@@ -67,6 +79,7 @@ export function MapViewport({
   const [hoverPoint, setHoverPoint] = useState<{ fx: number; fy: number } | null>(null);
 
   const dims = tamanhoEmPixelsV2(mapa, TILE_PX);
+  const effectiveTool: EditTool = spacePan ? "pan" : tool;
 
   const fitToScreen = () => {
     const el = containerRef.current;
@@ -115,6 +128,26 @@ export function MapViewport({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoomDeltaSignal.seq]);
 
+  useEffect(() => {
+    if (focusSignal.seq === 0) return;
+    const el = containerRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const isMobile = rect.width <= 820;
+    const targetCx = isMobile ? rect.width / 2 : (rect.width - 330) / 2;
+    const targetCy = isMobile ? rect.height * 0.38 : rect.height / 2;
+    setView((prev) => {
+      const nextScale = Math.max(prev.scale, 1);
+      onScaleChange(nextScale);
+      return {
+        scale: nextScale,
+        x: targetCx - focusSignal.x * TILE_PX * nextScale,
+        y: targetCy - focusSignal.y * TILE_PX * nextScale,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusSignal.seq]);
+
   // Draw map onto main canvas
   useEffect(() => {
     const canvas = canvasRefOut.current;
@@ -128,10 +161,11 @@ export function MapViewport({
       estilo: estilo === "noturno" ? ESTILO_NOTURNO : ESTILO_CADERNO,
       grade,
       mostrarSecretas,
+      mostrarAreas,
     });
-  }, [mapa, estilo, grade, mostrarSecretas, dims.largura, dims.altura, canvasRefOut]);
+  }, [mapa, estilo, grade, mostrarSecretas, mostrarAreas, dims.largura, dims.altura, canvasRefOut]);
 
-  // Draw hover indicator on overlay canvas
+  // Draw hover indicator & highlighted area on overlay canvas
   useEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay) return;
@@ -140,13 +174,24 @@ export function MapViewport({
     const ctx = overlay.getContext("2d");
     if (!ctx) return;
     ctx.clearRect(0, 0, overlay.width, overlay.height);
-    if (!hoverPoint || tool === "pan") return;
+
+    if (highlightedAreaId) {
+      const area = mapa.areas.find((a) => a.id === highlightedAreaId);
+      if (area) {
+        ctx.fillStyle = "rgba(196, 154, 69, 0.28)";
+        for (const c of area.casas) {
+          ctx.fillRect(c.x * TILE_PX, c.y * TILE_PX, TILE_PX, TILE_PX);
+        }
+      }
+    }
+
+    if (!hoverPoint || effectiveTool === "pan") return;
 
     const tx = Math.floor(hoverPoint.fx);
     const ty = Math.floor(hoverPoint.fy);
     if (tx < 0 || ty < 0 || tx >= mapa.largura || ty >= mapa.altura) return;
 
-    if (tool === "rename") {
+    if (effectiveTool === "rename") {
       const area = leafAreaAt(mapa, { x: tx, y: ty });
       if (!area) return;
       ctx.fillStyle = "rgba(184, 66, 43, 0.18)";
@@ -156,7 +201,7 @@ export function MapViewport({
       return;
     }
 
-    if (tool === "terrain") {
+    if (effectiveTool === "terrain") {
       ctx.fillStyle = "rgba(184, 66, 43, 0.24)";
       ctx.fillRect(tx * TILE_PX, ty * TILE_PX, TILE_PX, TILE_PX);
       ctx.strokeStyle = "#b8422b";
@@ -165,7 +210,7 @@ export function MapViewport({
       return;
     }
 
-    if (tool === "object") {
+    if (effectiveTool === "object") {
       const existing = objectNearPoint(mapa, hoverPoint.fx, hoverPoint.fy);
       if (existing) {
         ctx.strokeStyle = "#b8422b";
@@ -179,11 +224,11 @@ export function MapViewport({
       return;
     }
 
-    if (tool === "door") {
+    if (effectiveTool === "door" || effectiveTool === "wall") {
       const borda = nearestEdgeAt(mapa, hoverPoint.fx, hoverPoint.fy);
       if (!borda) return;
-      const existing = doorAtEdge(mapa, borda);
-      ctx.strokeStyle = existing ? "#b8422b" : "#c49a45";
+      const existing = effectiveTool === "door" ? Boolean(doorAtEdge(mapa, borda)) : wallAtEdge(mapa, borda);
+      ctx.strokeStyle = existing ? "#b8422b" : effectiveTool === "wall" ? "#2e5a44" : "#c49a45";
       ctx.lineWidth = 5;
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -195,8 +240,44 @@ export function MapViewport({
         ctx.lineTo(borda.x * TILE_PX, (borda.y + 1) * TILE_PX);
       }
       ctx.stroke();
+      return;
     }
-  }, [hoverPoint, tool, objectType, objectRotation, estilo, mapa, dims.largura, dims.altura]);
+
+    if (effectiveTool === "light") {
+      const existing = lightNearPoint(mapa, hoverPoint.fx, hoverPoint.fy);
+      if (existing) {
+        ctx.strokeStyle = "#b8422b";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(existing.luz.pos.x * TILE_PX, existing.luz.pos.y * TILE_PX, TILE_PX * 0.55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else {
+        const cx = (tx + 0.5) * TILE_PX;
+        const cy = (ty + 0.5) * TILE_PX;
+        const r = lightRadius * TILE_PX;
+        const color =
+          lightColor === "magia"
+            ? "rgba(110, 150, 255, 0.35)"
+            : lightColor === "dia"
+              ? "rgba(255, 248, 210, 0.35)"
+              : "rgba(255, 168, 60, 0.38)";
+        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        grad.addColorStop(0, color);
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = lightColor === "magia" ? "#5a82e8" : lightColor === "dia" ? "#c49a45" : "#d97724";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, TILE_PX * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }, [hoverPoint, effectiveTool, objectType, objectRotation, lightColor, lightRadius, highlightedAreaId, estilo, mapa, dims.largura, dims.altura]);
 
   const toMapCoords = (clientX: number, clientY: number) => {
     const el = containerRef.current;
@@ -232,7 +313,7 @@ export function MapViewport({
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
       ds.moved = true;
     }
-    if (tool === "pan" || e.buttons === 4 || ds.moved) {
+    if (effectiveTool === "pan" || e.buttons === 4 || ds.moved) {
       setView((prev) => ({
         ...prev,
         x: ds.originX + dx,
@@ -248,7 +329,7 @@ export function MapViewport({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (!ds || ds.moved || tool === "pan") return;
+    if (!ds || ds.moved || effectiveTool === "pan") return;
 
     const coords = toMapCoords(e.clientX, e.clientY);
     if (!coords) return;
@@ -285,7 +366,7 @@ export function MapViewport({
   };
 
   const cursorClass =
-    tool !== "pan"
+    effectiveTool !== "pan"
       ? "cursor-crosshair"
       : dragging
         ? "cursor-grabbing"

@@ -8,10 +8,11 @@ import {
   RotateCcw,
   RotateCw,
   Undo2,
+  Upload,
 } from "lucide-react";
-import { CENARIOS, CENARIOS_MULTI_ANDAR, type Porta, type Tamanho, type Terreno } from "masmorra/v2";
+import { CENARIOS, CENARIOS_MULTI_ANDAR, type Luz, type Porta, type Tamanho, type Terreno } from "masmorra/v2";
 import { useState } from "react";
-import { DOOR_TYPES, I18N, OBJECT_CATALOG, TERRAIN_TYPES, type Lang } from "../i18n";
+import { DOOR_TYPES, I18N, LIGHT_COLORS, LIGHT_RADII, OBJECT_CATALOG, TERRAIN_TYPES, type Lang } from "../i18n";
 import type { StudioConfig, StyleId } from "../urlState";
 import type { EditTool } from "./MapViewport";
 import { getDoorThumb, getObjectThumb, getTerrainThumb } from "./PreviewSwatches";
@@ -35,12 +36,17 @@ type Props = {
   onTerrainTypeChange: (value: Terreno) => void;
   doorType: Porta["tipo"];
   onDoorTypeChange: (value: Porta["tipo"]) => void;
+  lightColor: Luz["cor"];
+  onLightColorChange: (value: Luz["cor"]) => void;
+  lightRadius: number;
+  onLightRadiusChange: (value: number) => void;
   canUndo: boolean;
   onUndo: () => void;
   onResetEdits: () => void;
   onCopyLink: () => void;
   onDownloadPng: () => void;
   onDownloadJson: () => void;
+  onImportJsonClick: () => void;
 };
 
 export function MobileSheet({
@@ -58,12 +64,17 @@ export function MobileSheet({
   onTerrainTypeChange,
   doorType,
   onDoorTypeChange,
+  lightColor,
+  onLightColorChange,
+  lightRadius,
+  onLightRadiusChange,
   canUndo,
   onUndo,
   onResetEdits,
   onCopyLink,
   onDownloadPng,
   onDownloadJson,
+  onImportJsonClick,
 }: Props) {
   const [expanded, setExpanded] = useState(true);
   const [tab, setTab] = useState<Tab>("generate");
@@ -193,13 +204,32 @@ export function MobileSheet({
                     />
                   )}
                 </div>
+
+                <div className="toggle-row">
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={config.grade}
+                      onChange={(e) => onChange({ grade: e.target.checked })}
+                    />
+                    {t.grid}
+                  </label>
+                  <label className="check-label">
+                    <input
+                      type="checkbox"
+                      checked={config.mostrarAreas}
+                      onChange={(e) => onChange({ mostrarAreas: e.target.checked })}
+                    />
+                    {t.showAreas}
+                  </label>
+                </div>
               </>
             )}
 
             {tab === "edit" && (
               <>
                 <div className="scenario-scroll">
-                  {(["pan", "rename", "object", "terrain", "door"] as EditTool[]).map((item) => (
+                  {(["pan", "rename", "object", "terrain", "door", "wall", "light"] as EditTool[]).map((item) => (
                     <button
                       key={item}
                       type="button"
@@ -214,7 +244,11 @@ export function MobileSheet({
                             ? t.toolObject
                             : item === "terrain"
                               ? t.toolTerrain
-                              : t.toolDoor}
+                              : item === "door"
+                                ? t.toolDoor
+                                : item === "wall"
+                                  ? t.toolWall
+                                  : t.toolLight}
                     </button>
                   ))}
                   {tool === "object" && (
@@ -277,6 +311,35 @@ export function MobileSheet({
                   </div>
                 )}
 
+                {tool === "light" && (
+                  <div className="palette-top-row">
+                    <div className="cat-pills">
+                      {LIGHT_COLORS.map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          className={`cat-pill ${lightColor === c ? "active" : ""}`}
+                          onClick={() => onLightColorChange(c)}
+                        >
+                          {t.lightColors[c]}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="cat-pills">
+                      {LIGHT_RADII.map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`cat-pill ${lightRadius === r ? "active" : ""}`}
+                          onClick={() => onLightRadiusChange(r)}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 <div className="two-col">
                   <button type="button" className="btn" disabled={!canUndo} onClick={onUndo}>
                     <Undo2 size={15} />
@@ -303,6 +366,10 @@ export function MobileSheet({
                 <button type="button" className="btn" onClick={onDownloadJson}>
                   <FileJson size={15} />
                   {t.exportJson}
+                </button>
+                <button type="button" className="btn" onClick={onImportJsonClick}>
+                  <Upload size={15} />
+                  {t.importJson}
                 </button>
               </div>
             )}
