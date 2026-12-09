@@ -183,6 +183,10 @@ export type AcaoAjuste =
   | { acao: "remover_objeto"; objeto: string }
   | { acao: "mudar_terreno"; pos: Pos; terreno: Terreno }
   | { acao: "colocar_porta"; borda: Borda; tipo: Porta["tipo"] }
-  | { acao: "remover_porta"; porta: string };
+  | { acao: "remover_porta"; porta: string }
+  | { acao: "colocar_parede"; borda: Borda }
+  | { acao: "remover_parede"; borda: Borda }
+  | { acao: "adicionar_luz"; pos: Pos; raio: number; cor: Luz["cor"] }
+  | { acao: "remover_luz"; indice: number };
 
 export type ResultadoAjusteV2 = { mapa: Mapa; erro?: string };

@@ -4,7 +4,7 @@
  */
 import { hashTexto } from "../util.js";
 import { andavel, bordaValida, casasDaBorda, chave, chaveBorda, dentro, r2 } from "./base.js";
-import { TERRENOS, type AcaoAjuste, type Area, type Borda, type Mapa, type Objeto, type Porta, type Pos, type ResultadoAjusteV2 } from "./tipos.js";
+import { TERRENOS, type AcaoAjuste, type Area, type Borda, type Luz, type Mapa, type Objeto, type Porta, type Pos, type ResultadoAjusteV2 } from "./tipos.js";
 import { validarMapa } from "./validar.js";
 
 const clonar = (m: Mapa): Mapa => JSON.parse(JSON.stringify(m)) as Mapa;
@@ -141,6 +141,40 @@ function removerPorta(m: Mapa, id: string): Mapa | string {
   return m;
 }
 
+const CORES_LUZ: readonly Luz["cor"][] = ["fogo", "magia", "dia"];
+
+function colocarParede(m: Mapa, borda: Borda): Mapa | string {
+  if (!bordaValida(m, borda)) return `borda ${fmtBorda(borda)} inválida`;
+  const kb = chaveBorda(borda);
+  if (m.paredes.some(b => chaveBorda(b) === kb)) return `já existe parede na borda ${fmtBorda(borda)}`;
+  m.portas = m.portas.filter(p => chaveBorda(p.borda) !== kb);
+  m.paredes.push({ x: borda.x, y: borda.y, lado: borda.lado });
+  return m;
+}
+
+function removerParede(m: Mapa, borda: Borda): Mapa | string {
+  if (!bordaValida(m, borda)) return `borda ${fmtBorda(borda)} inválida`;
+  const kb = chaveBorda(borda);
+  if (!m.paredes.some(b => chaveBorda(b) === kb)) return `não existe parede na borda ${fmtBorda(borda)}`;
+  m.paredes = m.paredes.filter(b => chaveBorda(b) !== kb);
+  return m;
+}
+
+function adicionarLuz(m: Mapa, acao: Extract<AcaoAjuste, { acao: "adicionar_luz" }>): Mapa | string {
+  if (!CORES_LUZ.includes(acao.cor)) return `cor de luz desconhecida "${acao.cor}"`;
+  if (!(acao.raio > 0 && Number.isFinite(acao.raio))) return "raio de luz inválido";
+  if (!(acao.pos.x >= 0 && acao.pos.y >= 0 && acao.pos.x <= m.largura && acao.pos.y <= m.altura))
+    return `posição ${fmtPos(acao.pos)} fora do mapa`;
+  m.luzes.push({ pos: { x: r2(acao.pos.x), y: r2(acao.pos.y) }, raio: r2(acao.raio), cor: acao.cor });
+  return m;
+}
+
+function removerLuz(m: Mapa, indice: number): Mapa | string {
+  if (!Number.isInteger(indice) || indice < 0 || indice >= m.luzes.length) return `luz ${indice} não existe`;
+  m.luzes.splice(indice, 1);
+  return m;
+}
+
 function aplicar(m: Mapa, acao: AcaoAjuste): Mapa | string {
   switch (acao.acao) {
     case "renomear_area": {
@@ -163,6 +197,14 @@ function aplicar(m: Mapa, acao: AcaoAjuste): Mapa | string {
       return colocarPorta(m, acao.borda, acao.tipo);
     case "remover_porta":
       return removerPorta(m, acao.porta);
+    case "colocar_parede":
+      return colocarParede(m, acao.borda);
+    case "remover_parede":
+      return removerParede(m, acao.borda);
+    case "adicionar_luz":
+      return adicionarLuz(m, acao);
+    case "remover_luz":
+      return removerLuz(m, acao.indice);
     default:
       return `ação desconhecida: ${(acao as { acao: string }).acao}`;
   }

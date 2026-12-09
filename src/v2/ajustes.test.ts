@@ -105,4 +105,31 @@ describe("ajustarMapa", () => {
     const sem = aplicar({ acao: "remover_porta", porta: porta.id }, m);
     if (!sem.erro) expect(validarMapa(sem.mapa)).toEqual([]);
   });
+
+  it("coloca e remove parede respeitando os invariantes do mapa", () => {
+    const bordaExterna = { x: 0, y: 1, lado: "o" as const };
+    const semParede = ok({ acao: "remover_parede", borda: bordaExterna });
+    expect(semParede.paredes.some(b => chaveBorda(b) === "0,1,o")).toBe(false);
+    erro({ acao: "remover_parede", borda: bordaExterna }, /não existe/, semParede);
+
+    const comParede = ok({ acao: "colocar_parede", borda: bordaExterna }, semParede);
+    expect(comParede.paredes.some(b => chaveBorda(b) === "0,1,o")).toBe(true);
+    erro({ acao: "colocar_parede", borda: bordaExterna }, /já existe/, comParede);
+
+    // parede dentro da mesma área folha é recusada pelo validarMapa
+    erro({ acao: "colocar_parede", borda: { x: 1, y: 1, lado: "o" } }, /dentro da área s1/);
+    // fechar a única passagem entre s1 e c1 isola áreas
+    erro({ acao: "colocar_parede", borda: { x: 3, y: 1, lado: "o" } }, /inalcançável/);
+  });
+
+  it("adiciona e remove luzes", () => {
+    const m = ok({ acao: "adicionar_luz", pos: { x: 1.5, y: 1.5 }, raio: 3.5, cor: "magia" });
+    expect(m.luzes.at(-1)).toEqual({ pos: { x: 1.5, y: 1.5 }, raio: 3.5, cor: "magia" });
+    const removida = ok({ acao: "remover_luz", indice: m.luzes.length - 1 }, m);
+    expect(removida.luzes.length).toBe(fixtura().luzes.length);
+
+    erro({ acao: "adicionar_luz", pos: { x: 99, y: 1 }, raio: 3, cor: "fogo" }, /fora do mapa/);
+    erro({ acao: "adicionar_luz", pos: { x: 1, y: 1 }, raio: 0, cor: "fogo" }, /raio/);
+    erro({ acao: "remover_luz", indice: 99 }, /não existe/);
+  });
 });
