@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/canvasInteraction.ts","./src/i18n.ts","./src/main.tsx","./src/urlState.ts","./src/components/DraftingDrawer.tsx","./src/components/EditToolbar.tsx","./src/components/MapViewport.tsx","./src/components/MobileSheet.tsx","./src/components/PreviewSwatches.tsx"],"version":"5.7.3"}
